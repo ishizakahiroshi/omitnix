@@ -327,6 +327,29 @@ pre-commit hook. A gate that fires on adding a README is the same gate that gets
 off. What a new unclaimed file needs is to be seen, and it is: here, in the coverage line,
 and in `index.json` by name.
 
+### CI cost, concurrency, and path filters
+
+`omitnix --check` and `omitnix --gate` usually finish in a few seconds, but CI billing on
+private repositories rounds each job up to a full minute and counts runner startup too. Three
+habits keep CI wiring from quietly consuming a shared monthly quota:
+
+- **Co-locate with an existing job rather than adding a dedicated job.** Running `omitnix` as
+  a step inside an existing test or lint job avoids paying a separate runner startup and a
+  separate 1-minute billing floor on every push. Keep the step quick so a combined job stays
+  compact.
+- **Cancel stale runs with `concurrency`, safely.** On pull requests, `concurrency` with
+  `cancel-in-progress: true` stops older runs when new commits arrive quickly, because the
+  newer run still gates the full branch range against the base branch (`--since origin/<base>`).
+  On `push` events that only gate a single push range (`before...HEAD`), do **not** cancel
+  in-progress runs in a shared group — a cancelled intermediate push would leave its added
+  files ungated while the next push turns green.
+- **Keep workflow `paths-ignore` aligned with `.omitnix.yaml`.** Maintaining two separate
+  exclusion lists invites silent holes: if a workflow skips `docs/**` while `.omitnix.yaml`
+  still indexes files under `docs/` (for example embedded HTML or scripts), edits there can
+  bypass `--check` and `--gate` until an unrelated commit fails later. Only put paths in
+  `paths-ignore` that `.omitnix.yaml` already excludes or that no adapter claims — or omit
+  `paths-ignore` when unsure.
+
 ### Exemptions
 
 Sometimes a check genuinely does not apply — a public endpoint that is deliberately reachable
