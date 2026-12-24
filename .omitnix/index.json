@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "77f542f318b22049e5f893bd03420afa06431cd7",
+    "commit": "a9e2e3717511a960bc277e79b7735b1e4f53b120",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "partial": false,
@@ -138,9 +138,9 @@
     "discovery_note": ""
   },
   "coverage": {
-    "discovered": 136,
+    "discovered": 137,
     "analyzed": 79,
-    "unresolved": 4,
+    "unresolved": 5,
     "unknown": 0,
     "unclaimed": 53,
     "skipped_by_config": 0
@@ -2993,6 +2993,48 @@
       ]
     },
     {
+      "path": "tests/test_sql_table_roles.py",
+      "adapter": "python",
+      "status": "unresolved",
+      "fields": {
+        "summary": {
+          "state": "value",
+          "value": "Which names in a statement are tables, and which of them it writes."
+        },
+        "authentication": {
+          "state": "not_configured"
+        },
+        "authorization": {
+          "state": "not_configured"
+        },
+        "reads": {
+          "state": "value",
+          "value": [
+            "b",
+            "nodes",
+            "orders",
+            "staging"
+          ]
+        },
+        "writes": {
+          "state": "value",
+          "value": [
+            "archived_orders",
+            "orders"
+          ]
+        },
+        "screen_to_api": {
+          "state": "out_of_scope"
+        }
+      },
+      "unresolved": [
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: REPLACE INTO settings (k) VALUES ('a')"
+        }
+      ]
+    },
+    {
       "path": "tests/test_workspace.py",
       "adapter": "python",
       "status": "analyzed",
@@ -3053,6 +3095,17 @@
   ],
   "tables": [
     {
+      "name": "archived_orders",
+      "read_by": [],
+      "written_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
       "name": "audit_log",
       "read_by": [],
       "written_by": [
@@ -3061,6 +3114,17 @@
       "in_schema_snapshot": false,
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py"
+      ]
+    },
+    {
+      "name": "b",
+      "read_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "written_by": [],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
       ]
     },
     {
@@ -3100,6 +3164,17 @@
       ]
     },
     {
+      "name": "nodes",
+      "read_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "written_by": [],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
       "name": "orders",
       "read_by": [
         ".semgrep/examples/orders_export.php",
@@ -3107,16 +3182,19 @@
         "rewrite/truth/tools/make_synthetic.py",
         "tests/test_install_hints.py",
         "tests/test_php_adapter.py",
-        "tests/test_sql_extraction_gaps.py"
+        "tests/test_sql_extraction_gaps.py",
+        "tests/test_sql_table_roles.py"
       ],
       "written_by": [
-        "tests/test_sql_extraction_gaps.py"
+        "tests/test_sql_extraction_gaps.py",
+        "tests/test_sql_table_roles.py"
       ],
       "in_schema_snapshot": false,
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py",
         "tests/test_php_adapter.py",
-        "tests/test_sql_extraction_gaps.py"
+        "tests/test_sql_extraction_gaps.py",
+        "tests/test_sql_table_roles.py"
       ]
     },
     {
@@ -3155,6 +3233,17 @@
       ]
     },
     {
+      "name": "staging",
+      "read_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "written_by": [],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
       "name": "tables",
       "read_by": [
         "rewrite/truth/tools/make_synthetic.py"
@@ -3171,10 +3260,11 @@
       "omitnix/adapters/_sql.py",
       "rewrite/truth/tools/make_synthetic.py",
       "tests/test_php_adapter.py",
-      "tests/test_sql_extraction_gaps.py"
+      "tests/test_sql_extraction_gaps.py",
+      "tests/test_sql_table_roles.py"
     ],
-    "unresolved_count": 9,
+    "unresolved_count": 10,
     "unknown_count": 0,
-    "note": "9 statements in 4 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "10 statements in 5 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }

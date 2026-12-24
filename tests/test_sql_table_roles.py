@@ -1,0 +1,155 @@
+"""Which names in a statement are tables, and which of them it writes.
+
+Asked of :func:`omitnix.adapters._sql.read_sql` directly: the question is about one SQL
+statement, whatever language it was written in. Every name is invented.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import pytest
+
+pytest.importorskip("sqlglot", reason="SQL is read with sqlglot")
+
+from omitnix.adapters._sql import read_sql  # noqa: E402
+
+
+def roles(sql: str) -> tuple[set[str], set[str]]:
+    reading = read_sql(sql)
+    assert reading.parsed, sql
+    return set(reading.reads), set(reading.writes)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "ALTER TABLE customers DROP INDEX IF EXISTS by_name",
+        "ALTER TABLE customers DROP INDEX by_name",
+        "ALTER TABLE customers DROP KEY by_name",
+        "ALTER TABLE customers DROP CONSTRAINT by_name",
+        "ALTER TABLE customers DROP CONSTRAINT IF EXISTS by_name",
+        "ALTER TABLE customers DROP FOREIGN KEY by_name",
+        "DROP INDEX by_name ON customers",
+        "CREATE INDEX by_name ON customers (name)",
+        "DROP TRIGGER by_name ON customers",
+    ],
+)
+def test_an_index_or_a_constraint_is_not_a_table(sql: str) -> None:
+    """The name used to become a row of the reverse index: a table nobody has."""
+    assert roles(sql) == (set(), {"customers"})
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DROP INDEX by_name",
+        "ALTER INDEX by_name RENAME TO by_full_name",
+        "CREATE DATABASE shop",
+        "DROP DATABASE IF EXISTS shop",
+        "USE shop",
+        "CREATE SEQUENCE order_numbers",
+        "DROP SEQUENCE order_numbers",
+        "DROP FUNCTION order_total",
+        "DROP PROCEDURE close_month",
+        "DROP TRIGGER on_order",
+    ],
+)
+def test_a_statement_about_something_else_names_no_table(sql: str) -> None:
+    assert roles(sql) == (set(), set())
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "CREATE TABLE order_items (id INT, order_id INT REFERENCES orders (id))",
+        "CREATE TABLE order_items (id INT, FOREIGN KEY (order_id) REFERENCES orders (id))",
+        "ALTER TABLE order_items ADD CONSTRAINT c FOREIGN KEY (order_id) REFERENCES orders (id)",
+        "CREATE TABLE order_items (LIKE orders)",
+        "CREATE TABLE order_items AS SELECT id FROM orders",
+    ],
+)
+def test_creating_a_table_does_not_write_the_tables_it_refers_to(sql: str) -> None:
+    """A foreign key's target was listed under ``written_by`` of every migration that
+    pointed at it, while the same key added by ALTER TABLE was a read."""
+    assert roles(sql) == ({"orders"}, {"order_items"})
+
+
+@pytest.mark.parametrize(
+    ("sql", "reads", "writes"),
+    [
+        (
+            "MERGE INTO customers AS t USING staging AS s ON t.id = s.id "
+            "WHEN MATCHED THEN UPDATE SET t.name = s.name "
+            "WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)",
+            {"staging"},
+            {"customers"},
+        ),
+        ("ALTER TABLE orders RENAME TO archived_orders", set(), {"orders", "archived_orders"}),
+        ("COPY orders FROM 'orders.csv'", set(), {"orders"}),
+        ("COPY orders TO 'orders.csv'", {"orders"}, set()),
+        (
+            "WITH gone AS (DELETE FROM orders WHERE paid = 1 RETURNING id) "
+            "INSERT INTO archived_orders SELECT id FROM gone",
+            set(),
+            {"orders", "archived_orders"},
+        ),
+        ("DROP TABLE orders, customers", set(), {"orders", "customers"}),
+        ("DROP VIEW recent_orders", set(), {"recent_orders"}),
+        ("TRUNCATE TABLE orders", set(), {"orders"}),
+    ],
+)
+def test_what_a_statement_changes_is_a_write(
+    sql: str, reads: set[str], writes: set[str]
+) -> None:
+    assert roles(sql) == (reads, writes)
+
+
+@pytest.mark.parametrize(
+    ("sql", "reads"),
+    [
+        # The name inside the definition is the table; the one outside is the CTE.
+        (
+            "WITH orders AS (SELECT id FROM orders WHERE paid = 1) SELECT id FROM orders",
+            {"orders"},
+        ),
+        ("WITH a AS (SELECT id FROM b), b AS (SELECT id FROM orders) SELECT id FROM a, b",
+         {"b", "orders"}),
+        # A schema in front of the name says it is a table.
+        ("WITH orders AS (SELECT 1 AS id) SELECT id FROM shop.orders", {"orders"}),
+        # A query name is matched the way SQL matches an unquoted name.
+        ("WITH Recent AS (SELECT id FROM orders) SELECT id FROM recent", {"orders"}),
+        # Recursive, with the keyword and in the dialects that have no keyword for it.
+        (
+            "WITH RECURSIVE tree AS (SELECT id FROM nodes UNION ALL "
+            "SELECT n.id FROM nodes n JOIN tree t ON n.parent = t.id) SELECT id FROM tree",
+            {"nodes"},
+        ),
+        (
+            "WITH tree AS (SELECT id FROM nodes UNION ALL "
+            "SELECT n.id FROM nodes n JOIN tree t ON n.parent = t.id) SELECT id FROM tree",
+            {"nodes"},
+        ),
+        ("WITH a AS (SELECT id FROM orders) SELECT id FROM a UNION SELECT id FROM a", {"orders"}),
+        ("SELECT id FROM (WITH a AS (SELECT id FROM orders) SELECT id FROM a) x", {"orders"}),
+    ],
+)
+def test_a_query_name_hides_a_table_only_where_it_is_in_scope(
+    sql: str, reads: set[str]
+) -> None:
+    """``WITH orders AS (SELECT ... FROM orders)`` used to read as touching no table."""
+    assert roles(sql) == (reads, set())
+
+
+def test_an_insert_target_is_a_table_whatever_the_query_names_are() -> None:
+    assert roles(
+        "WITH orders AS (SELECT id FROM staging) INSERT INTO orders SELECT id FROM orders"
+    ) == ({"staging"}, {"orders"})
+
+
+def test_the_parser_does_not_print_its_own_warnings(caplog: pytest.LogCaptureFixture) -> None:
+    """The fallback is reported as ``sql_unsupported``. Printed as well, one line per
+    statement and with no file name, it buried the run's own output."""
+    with caplog.at_level(logging.WARNING):
+        assert read_sql("REPLACE INTO settings (k) VALUES ('a')").unsupported == 1
+    assert caplog.records == []

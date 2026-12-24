@@ -11,7 +11,10 @@ either half would turn a partial reading into a confident blank.
 
 from __future__ import annotations
 
+import contextlib
+import logging
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 #: Substituted for every run-time hole (an interpolated variable, a concatenated
@@ -143,6 +146,25 @@ def looks_like_sql(text: str) -> bool:
     return reads_as_written_sql(text) or bool(_CLAUSE_EVIDENCE.search(text))
 
 
+@contextlib.contextmanager
+def _quiet_sqlglot() -> Iterator[None]:
+    """Silence sqlglot's per-statement fallback warnings while one string is parsed.
+
+    sqlglot logs a warning every time it falls back to an opaque command, with no file
+    name. A repository of vendor SQL would print thousands of them and bury this tool's
+    own output. Nothing is lost by silencing them: the same fallbacks are counted and
+    reported as ``sql_unsupported``, which is a finding in the document rather than a line
+    in a log.
+    """
+    logger = logging.getLogger("sqlglot")
+    previous = logger.level
+    logger.setLevel(logging.ERROR)
+    try:
+        yield
+    finally:
+        logger.setLevel(previous)
+
+
 def _parse(sql: str):
     """Parse with sqlglot, falling back to the MySQL dialect.
 
@@ -154,7 +176,8 @@ def _parse(sql: str):
 
     for dialect in (None, "mysql"):
         try:
-            statements = sqlglot.parse(sql, read=dialect)
+            with _quiet_sqlglot():
+                statements = sqlglot.parse(sql, read=dialect)
         except Exception:  # noqa: BLE001 - sqlglot raises several unrelated types
             continue
         if any(statement is not None for statement in statements):
@@ -163,8 +186,9 @@ def _parse(sql: str):
 
 
 #: Where each kind of DDL statement keeps the object it acts on. Measured against
-#: sqlglot 30.18.0 rather than assumed: ``DROP`` puts its target under ``tables``,
-#: ``TRUNCATE`` under ``expressions``, and ``CREATE``/``ALTER`` under ``this``.
+#: sqlglot 30.18.0 rather than assumed: ``DROP`` puts its target under ``tables`` and
+#: ``TRUNCATE`` under ``expressions``. ``CREATE`` and ``ALTER`` use ``this``, which can
+#: hold more than the target, so they are read by name instead.
 _DDL_TARGET_ARGS = ("this", "tables", "expressions")
 
 
@@ -174,6 +198,73 @@ def _tables_under(value, exp) -> list:
     if isinstance(value, list):
         return [table for item in value for table in _tables_under(item, exp)]
     return []
+
+
+#: The kinds of object a DDL statement can name that hold the rows this index is about.
+#: sqlglot wraps the name of every other kind -- an index, a constraint, a sequence, a
+#: function, a database -- in the same node it uses for a table.
+_TABLE_KINDS = frozenset({"TABLE", "VIEW"})
+
+
+def _names_tables(statement) -> bool:
+    kind = statement.args.get("kind")
+    return not isinstance(kind, str) or kind.upper() in _TABLE_KINDS
+
+
+def _created_object(statement, exp):
+    """The one name a CREATE makes. Everything else under it -- the table a foreign key
+    points at, the source of a ``LIKE`` -- is something the statement refers to."""
+    target = statement.this
+    while isinstance(target, exp.Schema):
+        target = target.this
+    if isinstance(target, exp.Index):
+        return target.args.get("table")
+    if isinstance(target, exp.UserDefinedFunction):
+        target = target.this
+    return target if isinstance(target, exp.Table) else None
+
+
+def _not_tables(statement, exp) -> set[int]:
+    """The names in a statement that sqlglot writes down as tables and that are not.
+
+    ``ALTER TABLE customers DROP INDEX by_name`` holds two "tables", and only one of them
+    is one. Listing the other puts a row in the reverse index for a table nobody has.
+    """
+    found: set[int] = set()
+
+    def drop(table) -> None:
+        if isinstance(table, exp.Table):
+            found.add(id(table))
+
+    for node in statement.find_all(exp.Use, exp.Create, exp.Alter, exp.Drop):
+        if isinstance(node, exp.Use):
+            drop(node.this)
+        elif isinstance(node, exp.Create):
+            if not _names_tables(node) and not isinstance(node.this, exp.Index):
+                drop(_created_object(node, exp))
+        elif isinstance(node, exp.Alter):
+            if not _names_tables(node):
+                drop(node.this)
+                for rename in node.find_all(exp.AlterRename):
+                    drop(rename.this)
+        elif not _names_tables(node) or isinstance(node.parent, exp.Alter):
+            for table in node.args.get("tables") or ():
+                drop(table)
+            drop(node.this)
+    return found
+
+
+def _dropped_from(statement, exp) -> set[str]:
+    """The table in ``DROP INDEX by_name ON customers``, which sqlglot keeps as a bare name.
+
+    ``CREATE INDEX ... ON customers`` writes ``customers``, so taking the index away does.
+    """
+    if not isinstance(statement, exp.Drop) or _names_tables(statement):
+        return set()
+    clause = statement.args.get("cluster")
+    if isinstance(clause, exp.OnProperty) and isinstance(clause.this, exp.Identifier):
+        return {clause.this.name}
+    return set()
 
 
 def _write_targets(statement, exp) -> set[int]:
@@ -186,23 +277,91 @@ def _write_targets(statement, exp) -> set[int]:
     the strongest possible statement that a file touches it, and leaving it out would file
     the migration under "reads" -- or, for ``DROP``, under nothing at all. The read side of
     a DDL statement survives: ``CREATE VIEW recent AS SELECT ... FROM orders`` keeps its
-    target under ``this`` and its query under ``expression``, so ``orders`` stays a read.
-    """
-    if isinstance(statement, exp.Insert | exp.Update | exp.Delete):
-        target = statement.this
-        if target is None:
-            return set()
-        table = target if isinstance(target, exp.Table) else target.find(exp.Table)
-        return {id(table)} if table is not None else set()
+    target under ``this`` and its query under ``expression``, so ``orders`` stays a read,
+    and so does the table a foreign key points at.
 
-    if isinstance(statement, exp.Create | exp.Alter | exp.Drop | exp.TruncateTable):
-        return {
+    The whole statement is searched, not only its top: ``WITH gone AS (DELETE FROM orders
+    ... RETURNING id) INSERT INTO ...`` changes two tables.
+    """
+    targets: set[int] = set()
+
+    for change in statement.find_all(exp.Insert, exp.Update, exp.Delete, exp.Merge):
+        target = change.this
+        if target is None:
+            continue
+        table = target if isinstance(target, exp.Table) else target.find(exp.Table)
+        if table is not None:
+            targets.add(id(table))
+
+    if isinstance(statement, exp.Create):
+        targets.add(id(_created_object(statement, exp)))
+    elif isinstance(statement, exp.Alter):
+        targets.add(id(statement.this))
+        targets.update(id(rename.this) for rename in statement.find_all(exp.AlterRename))
+    elif isinstance(statement, exp.Copy):
+        # ``kind`` is True for COPY ... FROM, which loads the table.
+        if statement.args.get("kind") is True:
+            targets.update(id(table) for table in _tables_under(statement.this, exp))
+    elif isinstance(statement, exp.Drop | exp.TruncateTable):
+        targets.update(
             id(table)
             for key in _DDL_TARGET_ARGS
             for table in _tables_under(statement.args.get(key), exp)
-        }
+        )
 
-    return set()
+    return targets
+
+
+def _in_later_part(node, body, exp) -> bool:
+    """Whether ``node`` is in ``body`` after its first ``UNION``."""
+    while node is not None and node is not body.parent:
+        if isinstance(node.parent, exp.SetOperation) and node.arg_key == "expression":
+            return True
+        node = node.parent
+    return False
+
+
+def _is_query_name(table, exp) -> bool:
+    """Whether this name means a ``WITH`` query rather than a table.
+
+    Decided by where it stands. Inside ``WITH orders AS (SELECT ... FROM orders)`` the name
+    is still the table, and outside it is the query; taking every ``orders`` in the
+    statement for the query made a statement that reads a table read as one that reads
+    none. A definition sees the ones before it, and itself only when it is recursive:
+    either the statement says ``RECURSIVE``, or -- in the dialects that have no such word
+    -- the name is used in the part after ``UNION``.
+    """
+    if table.args.get("db") is not None:
+        return False
+    if isinstance(table.parent, exp.Insert) or (
+        isinstance(table.parent, exp.Schema) and isinstance(table.parent.parent, exp.Insert)
+    ):
+        return False  # what an INSERT fills is a table
+    name = table.name.casefold()
+
+    inside = None  # the definition being climbed out of
+    node = table
+    while node is not None:
+        if isinstance(node, exp.CTE):
+            inside = node
+        elif not isinstance(node, exp.With):
+            clause = next(
+                (value for value in node.args.values() if isinstance(value, exp.With)), None
+            )
+            if clause is not None:
+                for definition in clause.expressions:
+                    own = definition is inside
+                    if own and not (
+                        clause.args.get("recursive") or _in_later_part(table, inside.this, exp)
+                    ):
+                        break
+                    if definition.alias_or_name.casefold() == name:
+                        return True
+                    if own and not clause.args.get("recursive"):
+                        break
+            inside = None
+        node = node.parent
+    return False
 
 
 def _selects_star(statement, exp) -> bool:
@@ -238,13 +397,13 @@ def read_sql(sql: str) -> SqlReading:
             # every statement lands here would otherwise read as a file with no tables.
             unsupported += 1
             continue
-        # A CTE name looks exactly like a table reference and is not one.
-        cte_names = {cte.alias_or_name for cte in statement.find_all(exp.CTE)}
         targets = _write_targets(statement, exp)
+        not_tables = _not_tables(statement, exp)
+        writes |= _dropped_from(statement, exp)
 
         for table in statement.find_all(exp.Table):
             name = table.name
-            if not name or name in cte_names:
+            if not name or id(table) in not_tables or _is_query_name(table, exp):
                 continue
             if PLACEHOLDER in name:
                 # The whole name, or part of it (see attach_holes), is a run-time value.

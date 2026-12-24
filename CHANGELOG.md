@@ -147,6 +147,23 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   is read. It used to be passed over without a reason, so a file with a long
   column list could read as touching no table.
 
+- The name of an index, a constraint, a trigger, a sequence, a function or a
+  database is no longer listed as a table (`ALTER TABLE customers DROP INDEX
+  by_name`, `DROP INDEX by_name`, `CREATE DATABASE shop`, `USE shop`). An
+  index or a trigger taken away with `ON customers` is a write to
+  `customers`, as creating it already was.
+- `CREATE TABLE` no longer lists the tables its foreign keys point at, or its
+  `LIKE` source, as written. They are read, as they already were in
+  `ALTER TABLE ... REFERENCES`. `MERGE INTO`, `COPY ... FROM`, the new name in
+  `ALTER TABLE ... RENAME TO`, and a `DELETE`, `UPDATE` or `INSERT` inside a
+  `WITH` are now writes; they were listed as reads.
+- A table with the same name as a `WITH` query is no longer lost:
+  `WITH orders AS (SELECT ... FROM orders) SELECT ... FROM orders` reads
+  `orders`. It used to read as touching no table.
+- sqlglot's own "contains unsupported syntax" lines no longer appear on
+  standard error. The same statements are still reported as
+  `sql_unsupported`, with the file they are in.
+
   These can add tables and reasons to a committed `index.json`, so
   `--check` reports it out of date until it is regenerated.
 - A file with no extension whose first line passes `env` an option that
