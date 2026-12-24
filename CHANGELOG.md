@@ -67,6 +67,13 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   (`indirect_call_depth`) with the same reason everywhere. An include naming
   another host or another drive is reported as outside the repository
   without being opened.
+- `CREATE TABLE`, `ALTER TABLE` and `DROP TABLE` written as a string in a PHP,
+  Python, Go, Rust or TS/JS file are read, and the table counts as written by
+  that file. Such a file used to be `analyzed` with no tables and no reason.
+  Only statements in upper case are taken, and only where the table's name is
+  followed by what such a statement goes on with, so a message such as
+  `DROP TABLE is not allowed` names no table. Tables that tests create are
+  listed as well; exclude the tests if they are not wanted.
 - A path that resolves outside the repository (a committed symbolic link
   or junction), a link to a file the run does not cover (an excluded or
   untracked file under another name), and a path that is not a regular

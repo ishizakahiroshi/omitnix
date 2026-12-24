@@ -26,7 +26,7 @@ PLACEHOLDER = "omitnix_placeholder"
 #: Possessive, so an unfinished ``/*`` is tried once and given up.
 _LEADING = re.compile(r"(?:[\s(;]|/\*[\s\S]*?\*/|(?:--|\#)[^\n]*(?:\n|\Z))*+")
 
-#: A candidate has to open with a DML keyword *and* reach that keyword's own clause.
+#: A query has to open with a DML keyword *and* reach that keyword's own clause.
 #:
 #: Testing for a keyword and a clause independently is not enough, because English hits
 #: both: "Update your profile from the settings page" and "Delete an order from the list"
@@ -52,8 +52,38 @@ _SQL_SHAPE = re.compile(
     re.IGNORECASE | re.VERBOSE,
 )
 
+#: A statement that makes, changes or drops a table, in upper case only.
+#:
+#: The keywords open error messages and documentation at least as often as statements --
+#: "DROP TABLE is not allowed", "ALTER TABLE cannot run in a transaction" -- and nothing
+#: like :data:`_CLAUSE_EVIDENCE` tells a lower-case one from prose. So the name has to be
+#: followed by what the statement goes on with: a column list or a query for CREATE, an
+#: action for ALTER, nothing more for DROP.
+#:
+#: What still gets through is a message with one word after ``DROP TABLE``; it has the
+#: shape of the commonest real statement.
+_NAME_PART = r"""(?:`[^`]*+`|"[^"]*+"|\[[^\]]*+\]|[\w$\#@]++)"""
+_NAME = rf"{_NAME_PART}(?:\s*+\.\s*+{_NAME_PART})*+"
+_DDL_SHAPE = re.compile(
+    rf"""(?:
+          CREATE\s++(?:OR\s++REPLACE\s++)?+
+          (?:(?:GLOBAL|LOCAL|TEMP|TEMPORARY|UNLOGGED|EXTERNAL|VIRTUAL)\s++)*+
+          TABLE\s++(?:IF\s++NOT\s++EXISTS\s++)?+{_NAME}\s*+
+          (?:\(|(?:AS|LIKE)\b|USING\s++\w++\s*+(?:\(|;|\Z)|{PLACEHOLDER})
+        | ALTER\s++TABLE\s++(?:IF\s++EXISTS\s++)?+(?:ONLY\s++)?+{_NAME}\s++
+          (?:ADD|ALTER|ATTACH|AUTO_INCREMENT|CHANGE|CONVERT|DETACH|DISABLE|DROP|ENABLE|ENGINE
+             |MODIFY|OWNER|RENAME|SET|{PLACEHOLDER})\b
+        | DROP\s++(?:TEMPORARY\s++)?+TABLE\s++(?:IF\s++EXISTS\s++)?+
+          {_NAME}(?:\s*+,\s*+{_NAME})*+\s*+
+          (?:CASCADE\b|RESTRICT\b|PURGE\b|{PLACEHOLDER}|;|--|/\*|\Z)
+    )""",
+    re.VERBOSE,
+)
+
 #: The opening keyword written the way SQL is conventionally written in source.
-_UPPERCASE_OPENER = re.compile(r"(SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH)\b")
+_UPPERCASE_OPENER = re.compile(
+    r"(SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH|CREATE|ALTER|DROP)\b"
+)
 
 #: Something only a query tends to carry. Required of a candidate whose keyword is not
 #: upper-case, because "select the item from the shelf" matches the SELECT ... FROM shape
@@ -141,7 +171,10 @@ def reads_as_written_sql(text: str) -> bool:
 
 def looks_like_sql(text: str) -> bool:
     """Whether a string literal is worth handing to the SQL parser at all."""
-    if not _SQL_SHAPE.match(text, _after_leading(text)):
+    start = _after_leading(text)
+    if _DDL_SHAPE.match(text, start):
+        return True
+    if not _SQL_SHAPE.match(text, start):
         return False
     return reads_as_written_sql(text) or bool(_CLAUSE_EVIDENCE.search(text))
 

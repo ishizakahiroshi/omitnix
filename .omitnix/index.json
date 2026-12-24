@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "245c07c2699a58cefce428f81b4ca883ad7fcc9b",
+    "commit": "c79e53ca5a6bcd7be2675200ccaa67d272344c3a",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "partial": false,
@@ -138,9 +138,9 @@
     "discovery_note": ""
   },
   "coverage": {
-    "discovered": 137,
+    "discovered": 138,
     "analyzed": 78,
-    "unresolved": 6,
+    "unresolved": 7,
     "unknown": 0,
     "unclaimed": 53,
     "skipped_by_config": 0
@@ -1943,9 +1943,12 @@
             "audit_log",
             "counters",
             "invoices",
+            "order_copy",
+            "orders",
             "payments",
             "search_index",
-            "sessions"
+            "sessions",
+            "tmp_orders"
           ]
         },
         "screen_to_api": {
@@ -1964,6 +1967,10 @@
         {
           "code": "sql_unreadable",
           "detail": "sqlglot could not read: SELECT * FROM"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: CREATE TABLE orders (id INT PRIMARY KEY, customer_id INT); ALTER TABLE..."
         },
         {
           "code": "select_star",
@@ -2973,6 +2980,50 @@
       "unresolved": []
     },
     {
+      "path": "tests/test_sql_ddl_in_source.py",
+      "adapter": "python",
+      "status": "unresolved",
+      "fields": {
+        "summary": {
+          "state": "value",
+          "value": "CREATE, ALTER and DROP TABLE written as a string in a program."
+        },
+        "authentication": {
+          "state": "not_configured"
+        },
+        "authorization": {
+          "state": "not_configured"
+        },
+        "reads": {
+          "state": "value",
+          "value": [
+            "orders"
+          ]
+        },
+        "writes": {
+          "state": "value",
+          "value": [
+            "orders",
+            "payments",
+            "receipts"
+          ]
+        },
+        "screen_to_api": {
+          "state": "out_of_scope"
+        }
+      },
+      "unresolved": [
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: CREATE TABLE orders (id INT"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: CREATE VIRTUAL TABLE orders USING fts5(note)"
+        }
+      ]
+    },
+    {
       "path": "tests/test_sql_extraction_gaps.py",
       "adapter": "python",
       "status": "unresolved",
@@ -3051,6 +3102,9 @@
           "state": "value",
           "value": [
             "archived_orders",
+            "customers",
+            "order_copy",
+            "order_items",
             "orders"
           ]
         },
@@ -3187,7 +3241,9 @@
         "rewrite/truth/tools/make_synthetic.py",
         "tests/test_sql_table_roles.py"
       ],
-      "written_by": [],
+      "written_by": [
+        "tests/test_sql_table_roles.py"
+      ],
       "in_schema_snapshot": false,
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py",
@@ -3219,6 +3275,30 @@
       ]
     },
     {
+      "name": "order_copy",
+      "read_by": [],
+      "written_by": [
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_table_roles.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
+      "name": "order_items",
+      "read_by": [],
+      "written_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
       "name": "orders",
       "read_by": [
         ".semgrep/examples/orders_export.php",
@@ -3227,10 +3307,13 @@
         "tests/test_extraction_cost.py",
         "tests/test_install_hints.py",
         "tests/test_php_adapter.py",
+        "tests/test_sql_ddl_in_source.py",
         "tests/test_sql_extraction_gaps.py",
         "tests/test_sql_table_roles.py"
       ],
       "written_by": [
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py",
         "tests/test_sql_extraction_gaps.py",
         "tests/test_sql_table_roles.py"
       ],
@@ -3239,6 +3322,7 @@
         "rewrite/truth/tools/make_synthetic.py",
         "tests/test_extraction_cost.py",
         "tests/test_php_adapter.py",
+        "tests/test_sql_ddl_in_source.py",
         "tests/test_sql_extraction_gaps.py",
         "tests/test_sql_table_roles.py"
       ]
@@ -3249,11 +3333,24 @@
         "rewrite/truth/tools/make_synthetic.py"
       ],
       "written_by": [
-        "rewrite/truth/tools/make_synthetic.py"
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py"
       ],
       "in_schema_snapshot": false,
       "unresolved_in": [
-        "rewrite/truth/tools/make_synthetic.py"
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py"
+      ]
+    },
+    {
+      "name": "receipts",
+      "read_by": [],
+      "written_by": [
+        "tests/test_sql_ddl_in_source.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_ddl_in_source.py"
       ]
     },
     {
@@ -3310,6 +3407,17 @@
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py"
       ]
+    },
+    {
+      "name": "tmp_orders",
+      "read_by": [],
+      "written_by": [
+        "rewrite/truth/tools/make_synthetic.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "rewrite/truth/tools/make_synthetic.py"
+      ]
     }
   ],
   "table_gaps": {
@@ -3318,11 +3426,12 @@
       "rewrite/truth/tools/make_synthetic.py",
       "tests/test_extraction_cost.py",
       "tests/test_php_adapter.py",
+      "tests/test_sql_ddl_in_source.py",
       "tests/test_sql_extraction_gaps.py",
       "tests/test_sql_table_roles.py"
     ],
-    "unresolved_count": 16,
+    "unresolved_count": 19,
     "unknown_count": 0,
-    "note": "16 statements in 6 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "19 statements in 7 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }

@@ -604,6 +604,12 @@ until somebody wrote an exclusion for it in every repository that had one, so th
 to an adapter was paperwork. That end is fixed now, which is why the tier has to earn its
 place by what it reports instead.
 
+In a program, a string is read as SQL when it opens the way a statement does: a query, or
+`CREATE TABLE`, `ALTER TABLE` or `DROP TABLE`, which make the file one that writes the table.
+Those three are recognised in upper case only, because the same words open error messages
+and documentation, and nothing tells a lower-case one from a sentence. A `.sql` file is
+read whole, whatever the case.
+
 Rust reads SQL that is written out as text, including a string passed to a macro, and
 joins `concat!` before reading it. A `format!` hole or a value spliced in with `+` is
 reported as assembled at run time, with whatever part of the statement is still visible.
