@@ -74,6 +74,64 @@ _STAY_OUT_OF_SUBMODULES = ("--ignore-submodules=dirty",)
 _FILTER_COMMANDS = ("clean", "smudge", "process")
 
 
+def _git_dir_of(root: Path) -> str | None:
+    """The git directory of the working tree ``root`` is in, read from the disk.
+
+    Only the ``.git`` entry is looked at. What a ``.git`` file points at is taken as text:
+    the file may be part of an archive somebody else packed.
+    """
+    resolved = root.resolve()
+    for folder in (resolved, *resolved.parents):
+        entry = folder / ".git"
+        if entry.is_dir():
+            return str(entry)
+        if not entry.is_file():
+            continue
+        try:
+            first = entry.read_text(encoding="utf-8", errors="surrogateescape").split("\n", 1)[0]
+        except OSError:
+            return None
+        if not first.startswith("gitdir:"):
+            return None
+        return os.path.normpath(folder / first.removeprefix("gitdir:").strip())
+    return None
+
+
+def _environment(root: Path) -> dict[str, str]:
+    """The environment git is asked about ``root`` in.
+
+    A git hook is started with ``GIT_DIR`` and ``GIT_INDEX_FILE`` naming the repository it
+    runs for, and everything it starts inherits them. git then takes whatever directory it
+    is asked about for the top of that repository: ``--root sub`` in a hook of a linked
+    worktree saw every file as new, and a workspace run read each repository's files out
+    of the one being committed. So where ``root`` has a repository of its own on the disk,
+    git is left to find it.
+
+    ``GIT_INDEX_FILE`` stays when it lies in that repository, because ``git commit <path>``
+    hands its hook a temporary index that holds what is being committed, and stays when it
+    lies in no repository at all, because then somebody chose it. Both variables stay as
+    they are when ``GIT_WORK_TREE`` says the whole arrangement is deliberate.
+    """
+    environment = {**os.environ, **_NO_LAZY_FETCH}
+    if "GIT_WORK_TREE" in environment or not (
+        "GIT_DIR" in environment or "GIT_INDEX_FILE" in environment
+    ):
+        return environment
+    own = _git_dir_of(root)
+    if own is None:
+        return environment
+    environment.pop("GIT_DIR", None)
+    environment.pop("GIT_COMMON_DIR", None)
+    index = environment.get("GIT_INDEX_FILE", "")
+    if os.path.isabs(index):  # a relative one is read from the top of each repository
+        folder = os.path.dirname(index)
+        if os.path.isfile(os.path.join(folder, "HEAD")) and os.path.normcase(
+            os.path.realpath(folder)
+        ) != os.path.normcase(own):
+            del environment["GIT_INDEX_FILE"]
+    return environment
+
+
 def _run(root: Path, args: tuple[str, ...], *, timeout: int, text: bool):  # type: ignore[no-untyped-def]
     """``git`` with :data:`_SAFE_OPTIONS`, or None when it could not be started."""
     options: dict[str, object] = {"encoding": "utf-8", "errors": "surrogateescape"} if text else {}
@@ -85,7 +143,7 @@ def _run(root: Path, args: tuple[str, ...], *, timeout: int, text: bool):  # typ
             text=text,
             check=False,
             timeout=timeout,
-            env={**os.environ, **_NO_LAZY_FETCH},
+            env=_environment(root),
             **options,
         )
     except (OSError, subprocess.SubprocessError):

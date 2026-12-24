@@ -180,6 +180,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   first line
   longer than the 256 bytes read to find the interpreter no longer has a
   cut-off word taken for one; it stays `unclaimed` and says why.
+- Run from a git hook, `omitnix` asks git about the repository it was pointed
+  at. git hands a hook the repository being committed through its environment,
+  so in a linked worktree `--gate --root sub` took every file under `sub` for
+  a new one, `--check --root sub` found no files, and `--workspace` read each
+  repository's file list out of the one being committed.
 - `--files` now names, on standard error, each requested path that is not a
   file under the root, as `--gate` already did. It used to drop them
   silently and report `Coverage: 0/0 analyzed`. The exit code is unchanged.
