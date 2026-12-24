@@ -254,17 +254,18 @@ def _not_tables(statement, exp) -> set[int]:
     return found
 
 
-def _dropped_from(statement, exp) -> set[str]:
-    """The table in ``DROP INDEX by_name ON customers``, which sqlglot keeps as a bare name.
+def _dropped_from(statement, exp):
+    """The table in ``DROP INDEX by_name ON customers``, or None.
 
     ``CREATE INDEX ... ON customers`` writes ``customers``, so taking the index away does.
+    sqlglot 30.18.0 keeps the name as a bare identifier and 30.41.0 as a table.
     """
     if not isinstance(statement, exp.Drop) or _names_tables(statement):
-        return set()
+        return None
     clause = statement.args.get("cluster")
-    if isinstance(clause, exp.OnProperty) and isinstance(clause.this, exp.Identifier):
-        return {clause.this.name}
-    return set()
+    if isinstance(clause, exp.OnProperty) and isinstance(clause.this, exp.Identifier | exp.Table):
+        return clause.this
+    return None
 
 
 def _write_targets(statement, exp) -> set[int]:
@@ -308,6 +309,7 @@ def _write_targets(statement, exp) -> set[int]:
             for key in _DDL_TARGET_ARGS
             for table in _tables_under(statement.args.get(key), exp)
         )
+        targets.add(id(_dropped_from(statement, exp)))
 
     return targets
 
@@ -399,9 +401,12 @@ def read_sql(sql: str) -> SqlReading:
             continue
         targets = _write_targets(statement, exp)
         not_tables = _not_tables(statement, exp)
-        writes |= _dropped_from(statement, exp)
+        named = list(statement.find_all(exp.Table))
+        dropped_from = _dropped_from(statement, exp)
+        if isinstance(dropped_from, exp.Identifier):
+            named.append(dropped_from)
 
-        for table in statement.find_all(exp.Table):
+        for table in named:
             name = table.name
             if not name or id(table) in not_tables or _is_query_name(table, exp):
                 continue

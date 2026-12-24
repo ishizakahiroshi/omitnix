@@ -141,6 +141,11 @@ def test_a_query_name_hides_a_table_only_where_it_is_in_scope(
     assert roles(sql) == (reads, set())
 
 
+def test_a_run_time_table_name_after_drop_index_is_not_a_table() -> None:
+    reading = read_sql("DROP INDEX by_name ON omitnix_placeholder")
+    assert (reading.reads, reading.writes, reading.dynamic_table) == ((), (), True)
+
+
 def test_an_insert_target_is_a_table_whatever_the_query_names_are() -> None:
     assert roles(
         "WITH orders AS (SELECT id FROM staging) INSERT INTO orders SELECT id FROM orders"
