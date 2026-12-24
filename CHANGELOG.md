@@ -207,9 +207,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   (`Module: orders`, `Summary: orders`) is taken for the summary, in every
   language. Such a line was skipped as if it were a linter directive, so more
   files may now have a summary.
-- `--check --files ...` is a usage error (exit 2) that says so. It compared
-  the named files with the whole index, so a current index was reported out of
-  date with every other file "removed".
+- `--check --files ...` says, when the two differ, that only the named files
+  were compared with the whole document. Used with an index of the whole
+  repository it is always out of date, with every other file "removed", and
+  the only advice was to regenerate. An index written with the same `--files`
+  and `--write` is still checked as before.
 - `--files` now names, on standard error, each requested path that is not a
   file under the root, as `--gate` already did. It used to drop them
   silently and report `Coverage: 0/0 analyzed`. The exit code is unchanged.

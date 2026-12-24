@@ -304,15 +304,33 @@ def test_check_calls_an_index_of_the_wrong_shape_out_of_date(
     assert "could not be read" in err
 
 
-def test_check_with_files_is_refused(tmp_path: Path, with_test_adapters: None) -> None:
-    """The named files were compared with the whole index, so an index that was current
-    came back out of date, with every other file "removed"."""
+def test_check_with_files_accepts_the_index_written_for_the_same_files(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    """``--files ... --write`` writes an index of a part, and the same ``--files`` is the
+    only way to ask whether that index is current."""
     root = clean_repo(tmp_path)
+    write_repo(root, {"api/orders_delete.flow": "summary: Delete an order\nwrites: orders\n"})
+    part = ["--files", "api/orders_list.flow"]
+    assert run(["--root", str(root), "--write", *part])[0] == EXIT_OK
+    code, out, err = run(["--root", str(root), "--check", *part])
+    assert code == EXIT_OK
+    assert "up to date" in out
+    assert "--files" not in err
+
+
+def test_check_with_files_says_what_it_compared_when_they_differ(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    """Compared with the index of everything, the named files always differ, and "out of
+    date" alone sent the reader to regenerate an index that was current."""
+    root = clean_repo(tmp_path)
+    write_repo(root, {"api/orders_delete.flow": "summary: Delete an order\nwrites: orders\n"})
     assert run(["--root", str(root)])[0] == EXIT_OK
     code, _, err = run(["--root", str(root), "--check", "--files", "api/orders_list.flow"])
-    assert code == EXIT_ERROR
-    assert "--check cannot be combined with --files" in err
-    assert "out of date" not in err
+    assert code == EXIT_STALE
+    assert "only the files given with --files were compared with the whole document" in err
+    assert "leave --files out" in err
 
 
 def test_check_says_when_another_version_wrote_the_index(

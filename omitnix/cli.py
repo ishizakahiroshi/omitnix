@@ -589,7 +589,7 @@ def _report_unclaimed(report, err) -> None:
     print(f"  {listed}", file=err)
 
 
-def _run_check(report, config, out, err) -> int:
+def _run_check(report, config, out, err, *, partial: bool = False) -> int:
     fresh_payload = payload_for_check(to_payload(report))
     differences: list[str] = []
     stored_tool: str | None = None
@@ -631,6 +631,14 @@ def _run_check(report, config, out, err) -> int:
             print(
                 f"  the document was written by {stored_tool} and this is {TOOL}; two "
                 "versions can read the same source differently",
+                file=err,
+            )
+        if partial and stored_tool is not None:
+            # An index of the whole repository always differs from a part of it, and
+            # being told only to regenerate would condemn an index that is current.
+            print(
+                "  only the files given with --files were compared with the whole document; "
+                "to check an index of the whole repository, leave --files out",
                 file=err,
             )
         print(f"  {advice}", file=err)
@@ -711,16 +719,6 @@ def main(argv: list[str] | None = None, out=None, err=None) -> int:
         print("omitnix: --gate cannot be combined with --check or --write", file=err)
         return EXIT_ERROR
 
-    if args.check and args.files:
-        # A part of the repository compared with the index of all of it is always
-        # different, and the answer would tell the reader to regenerate a good index.
-        print(
-            "omitnix: --check cannot be combined with --files: it compares the whole "
-            "index. Use --gate --files to check new files",
-            file=err,
-        )
-        return EXIT_ERROR
-
     if args.since is not None and not args.gate:
         # Refused rather than ignored. A CI job written as `omitnix --since <base>`, with
         # --gate left off by mistake, would otherwise do a full run and go green while
@@ -774,7 +772,7 @@ def main(argv: list[str] | None = None, out=None, err=None) -> int:
             )
 
     if args.check:
-        return _run_check(report, config, out, err)
+        return _run_check(report, config, out, err, partial=bool(args.files))
 
     wrote: list[Path] = []
     if args.files and not args.write:
