@@ -34,10 +34,9 @@ def _elapsed(action) -> float:
         ("omitnix.adapters._sql", "FORMAT_SPEC", "%" + "0" * _LONG),
         ("omitnix.adapters.python", "_PYTHON_TEMPLATE", "%" + "0" * _LONG),
         ("omitnix.adapters.go", "_GO_VERB", "%" + "0" * _LONG),
-        ("omitnix.adapters.php", "_COMMENT_CLOSER", "x" + "*" * _LONG),
         ("omitnix.adapters._extract", "_COMMENT_CLOSER", "x" + "*" * _LONG),
     ],
-    ids=["format_spec", "python_template", "go_verb", "php_closer", "extract_closer"],
+    ids=["format_spec", "python_template", "go_verb", "extract_closer"],
 )
 def test_the_patterns_run_in_linear_time(module: str, attribute: str, text: str) -> None:
     pattern = getattr(importlib.import_module(module), attribute)
@@ -59,11 +58,10 @@ def test_the_go_verb_still_matches_what_it_matched() -> None:
         assert _GO_VERB.fullmatch(verb), verb
 
 
-def test_the_comment_closers_still_strip_a_closer() -> None:
-    from omitnix.adapters import _extract, php
+def test_the_comment_closer_still_strips_a_closer() -> None:
+    from omitnix.adapters import _extract
 
     assert _extract._COMMENT_CLOSER.sub("", "Lists orders. **/").strip() == "Lists orders."
-    assert php._COMMENT_CLOSER.sub("", "Lists orders. */").strip() == "Lists orders."
 
 
 @pytest.mark.parametrize(

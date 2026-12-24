@@ -661,3 +661,22 @@ def test_a_declare_statement_does_not_hide_the_docblock_after_it() -> None:
     """
     result = analyze("declared.php")
     assert result.values[Capability.SUMMARY] == "List orders for the signed-in customer."
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "// ==========================\n// Export orders as CSV\n",
+        "/* ------------------------- *\n * Export orders as CSV\n */\n",
+        "/**\n * Copyright 2026 Example Shop\n * Export orders as CSV\n */\n",
+        "/* eslint-disable */\n// SPDX-License-Identifier: MIT\n// Export orders as CSV\n",
+    ],
+)
+def test_a_rule_or_a_licence_line_is_not_the_summary(tmp_path: Path, header: str) -> None:
+    """The other adapters skip these lines. PHP kept a copy of the code that did not, and
+    put a row of equals signs in the summary column."""
+    path = tmp_path / "a.php"
+    text = f"<?php\n{header}\n$a = 1;\n"
+    path.write_text(text, encoding="utf-8")
+    result = ADAPTER.analyze(AnalysisRequest(path="a.php", absolute_path=path, text=text))
+    assert result.values[Capability.SUMMARY] == "Export orders as CSV"

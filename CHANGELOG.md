@@ -198,6 +198,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   instead of saying to regenerate, which there would have replaced the index
   with a nearly empty one. `--workspace --status` already did. The exit code
   is unchanged.
+- php: a row of punctuation, a copyright or licence line, or a linter
+  directive at the top of a file is no longer taken for its summary; the first
+  line that describes the file is. The other adapters already did this. A
+  new PHP file whose header holds nothing else is now refused by `--gate`
+  with "no summary".
 - `--files` now names, on standard error, each requested path that is not a
   file under the root, as `--gate` already did. It used to drop them
   silently and report `Coverage: 0/0 analyzed`. The exit code is unchanged.

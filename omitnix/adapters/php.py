@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import functools
 import os
-import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +42,7 @@ from ._extract import (
     Findings,
     absorb,
     node_key,
+    summary_from_leading_comments,
     syntax_error_reason,
     unread_candidates,
     written_text,
@@ -99,10 +99,6 @@ _DELIMITER_TYPES = frozenset({"heredoc_start", "heredoc_end"})
 _HEADER_TYPES = frozenset(
     {"php_tag", "comment", "text", "declaration_list", "declare_statement"}
 )
-
-_COMMENT_OPENERS = re.compile(r"^\s*(/\*+|\*+|//+|#+)")
-#: See ``_COMMENT_CLOSER`` in ``_extract.py`` for the lookbehind.
-_COMMENT_CLOSER = re.compile(r"(?<!\*)\*+/\s*$")
 
 _MAX_DETAIL = 70
 
@@ -451,7 +447,7 @@ class PhpAdapter(Adapter):
         self._check_against_schema(request, findings)
 
         result = AnalysisResult()
-        result.values[Capability.SUMMARY] = _summary(parsed)
+        result.values[Capability.SUMMARY] = summary_from_leading_comments(parsed, _HEADER_TYPES)
         result.values[Capability.READS] = sorted(findings.reads)
         result.values[Capability.WRITES] = sorted(findings.writes)
         result.values[Capability.AUTHENTICATION] = sorted(
@@ -575,39 +571,6 @@ def _relative(path: Path, root: Path) -> str:
         return path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:  # pragma: no cover - guarded by _include_target
         return path.name
-
-
-def _summary(parsed: Parsed) -> str:
-    """The first description line of the comment block at the head of the file.
-
-    Empty when there is none. It is left empty on purpose rather than filled with a
-    phrase like "no summary": the core already distinguishes "observed nothing" from
-    "outside this adapter's capabilities", and a placeholder written into the value would
-    claim a summary was extracted.
-    """
-    boundary = parsed.root.end_byte
-    for child in parsed.root.children:
-        if child.is_named and child.type not in _HEADER_TYPES:
-            boundary = child.start_byte
-            break
-
-    for comment in parsed.get("comment"):
-        if comment.end_byte > boundary:
-            continue
-        line = _first_description_line(text_of(comment))
-        if line:
-            return line
-    return ""
-
-
-def _first_description_line(block: str) -> str:
-    for raw in block.splitlines():
-        line = _COMMENT_OPENERS.sub("", raw).strip()
-        line = _COMMENT_CLOSER.sub("", line).strip()
-        if not line or line.startswith("@"):
-            continue
-        return line
-    return ""
 
 
 ADAPTER = PhpAdapter()
