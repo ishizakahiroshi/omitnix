@@ -190,6 +190,14 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   character is written as a JSON escape. A path the output cannot show, such
   as the one in `wrote ...`, is escaped as well; the run used to fail with
   exit 1 after the document had been written.
+- `--check` says so when the document that is out of date was written by
+  another version of `omitnix`, naming both. Two versions can read the same
+  source differently, and "regenerate" alone sent the reader looking for a
+  change nobody made.
+- `--check` on a machine without the parsers names the extra to install
+  instead of saying to regenerate, which there would have replaced the index
+  with a nearly empty one. `--workspace --status` already did. The exit code
+  is unchanged.
 - `--files` now names, on standard error, each requested path that is not a
   file under the root, as `--gate` already did. It used to drop them
   silently and report `Coverage: 0/0 analyzed`. The exit code is unchanged.

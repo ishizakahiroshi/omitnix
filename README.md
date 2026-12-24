@@ -202,7 +202,9 @@ files takes far longer. Measured on this project itself, 2026-09-08: 57 files in
 overwrite the full index with a slice of it. Pass `--write` if that is what you want.
 
 `--check` compares the inventory, not most of the `generated` block (commit, dirty flag), so it does not fail merely
-because the commit moved on. It does compare `generated.tracked_only` — see below.
+because the commit moved on. It does compare `generated.tracked_only` — see below. Two versions of `omitnix` can read
+the same source differently, so install the same version wherever the index is written and checked; when they differ and
+the document is out of date, `--check` names both.
 
 ### What a full run discovers, and why the default changed
 

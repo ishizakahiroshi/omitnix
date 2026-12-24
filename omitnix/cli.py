@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .analyze import analyze_file, build_report
+from .analyze import TOOL, analyze_file, build_report
 from .config import Config, load_config
 from .errors import OmitnixError
 from .gate import new_files, run_gate
@@ -52,8 +52,10 @@ from .schema import load_schema_tables
 from .workspace import (
     WORKSPACE_OUTPUT_DIR,
     DeploymentStatus,
+    answers_this_run_lost,
     default_jobs,
     discover_repositories,
+    install_hint,
     run_workspace,
     survey_workspace,
     write_workspace_documents,
@@ -590,6 +592,8 @@ def _report_unclaimed(report, err) -> None:
 def _run_check(report, config, out, err) -> int:
     fresh_payload = payload_for_check(to_payload(report))
     differences: list[str] = []
+    stored_tool: str | None = None
+    advice = "regenerate with: omitnix"
 
     json_path = config.json_path
     if not json_path.is_file():
@@ -611,12 +615,25 @@ def _run_check(report, config, out, err) -> int:
                     differences.extend(
                         _describe_json_difference(stored_payload, fresh_payload)
                     )
+                    stored_tool = (stored.get("generated") or {}).get("tool")
+                    # A machine without the parsers reads less than the index holds, and
+                    # regenerating there would replace it with what little was read.
+                    advice = (
+                        install_hint(reason for _, reason in answers_this_run_lost(stored, report))
+                        or advice
+                    )
 
     if differences:
         print("omitnix: generated document is out of date", file=err)
         for line in differences:
             print(f"  {line}", file=err)
-        print("  regenerate with: omitnix", file=err)
+        if stored_tool and stored_tool != TOOL:
+            print(
+                f"  the document was written by {stored_tool} and this is {TOOL}; two "
+                "versions can read the same source differently",
+                file=err,
+            )
+        print(f"  {advice}", file=err)
         return EXIT_STALE
 
     # Being current is not the same as being complete, so whatever was not analyzed is

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from omitnix import __version__
 from omitnix.cli import EXIT_ERROR, EXIT_OK, EXIT_STALE, EXIT_UNKNOWN, main
 
 from .conftest import EXPORT_FLOW, ORDERS_FLOW, PLAIN_NOTE, REINDEX_FLOW, write_repo
@@ -301,6 +302,58 @@ def test_check_calls_an_index_of_the_wrong_shape_out_of_date(
     code, _, err = run(["--root", str(root), "--check"])
     assert code == EXIT_STALE
     assert "could not be read" in err
+
+
+def test_check_says_when_another_version_wrote_the_index(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    """Two versions can read the same source differently. "Regenerate" alone sends the
+    reader looking for a change in the source that nobody made."""
+    root = clean_repo(tmp_path)
+    assert run(["--root", str(root)])[0] == EXIT_OK
+    index = root / ".omitnix" / "index.json"
+    document = json.loads(index.read_text(encoding="utf-8"))
+    document["generated"]["tool"] = "omitnix 0.0.1"
+
+    # On its own a different version is not a difference: the inventory is the same.
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert run(["--root", str(root), "--check"])[0] == EXIT_OK
+
+    document["coverage"]["analyzed"] += 1
+    index.write_text(json.dumps(document), encoding="utf-8")
+    code, _, err = run(["--root", str(root), "--check"])
+    assert code == EXIT_STALE
+    assert "written by omitnix 0.0.1" in err
+    assert f"this is omitnix {__version__}" in err
+
+    document["generated"]["tool"] = f"omitnix {__version__}"
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert "written by" not in run(["--root", str(root), "--check"])[2]
+
+
+def test_check_without_the_parsers_says_what_to_install_and_not_to_regenerate(
+    tmp_path: Path, with_test_adapters: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Following "regenerate" here would replace a good index with a nearly empty one."""
+    root = clean_repo(tmp_path)
+    assert run(["--root", str(root)])[0] == EXIT_OK
+
+    from omitnix.adapters.base import Adapter, AnalysisResult
+    from omitnix.registry import discover_adapters
+
+    flow = next(adapter for adapter in discover_adapters() if adapter.name == "flow")
+    assert isinstance(flow, Adapter)
+    monkeypatch.setattr(
+        type(flow),
+        "analyze",
+        lambda self, request: AnalysisResult.unknown(
+            'the flow grammar is not installed. Install it with: pip install "omitnix[flow]"'
+        ),
+    )
+    code, _, err = run(["--root", str(root), "--check"])
+    assert code == EXIT_STALE
+    assert 'pip install "omitnix[flow]"' in err
+    assert "regenerate with" not in err
 
 
 @pytest.mark.parametrize("encoding", ["cp1252", "cp932", "ascii"])

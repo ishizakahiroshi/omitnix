@@ -913,7 +913,7 @@ _POINTER_NEEDLE = "omitnix/index.json"
 _EXTRA_IN_HINT = re.compile(r'omitnix\[([a-z0-9_,\-]+)\]')
 
 
-def _install_hint(reasons: Iterable[str]) -> str:
+def install_hint(reasons: Iterable[str]) -> str:
     """One command that installs everything this repository turned out to need.
 
     The reasons each carry their own ``pip install "omitnix[x]"``, and quoting the first
@@ -932,7 +932,7 @@ def _install_hint(reasons: Iterable[str]) -> str:
     return f'Install what it needs with: pip install "omitnix[{",".join(sorted(extras))}]"'
 
 
-def _answers_this_run_lost(
+def answers_this_run_lost(
     stored: dict[str, Any], report: Report
 ) -> tuple[tuple[str, str], ...]:
     """Files the committed document has an answer for, which this run could not read.
@@ -1117,9 +1117,9 @@ def survey_repository(
     # Before the comparison is allowed to mean anything, ask whether this run was
     # equipped to make it. A run that cannot read what the recorded run read produces a
     # different document for a reason that has nothing to do with the index.
-    lost = _answers_this_run_lost(stored, report)
+    lost = answers_this_run_lost(stored, report)
     if lost:
-        hint = _install_hint(reason for _, reason in lost)
+        hint = install_hint(reason for _, reason in lost)
         detail = (
             f"this run could not read {len(lost)} file(s) the committed index has an "
             "answer for, so a difference would say more about this machine than about "
