@@ -9,6 +9,7 @@ is never reported as a check that was made.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -458,6 +459,45 @@ def test_schema_snapshot_tables_appear_even_with_no_reference(
     assert by_name["audit_log"].observed_nowhere
     assert by_name["audit_log"].in_schema_snapshot
     assert not by_name["orders"].observed_nowhere
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "code_says", "rows"),
+    [
+        # tbls writes PostgreSQL tables with their schema, and source rarely does. The row
+        # keeps the name the file records use.
+        (["public.orders", "public.log"], "orders", {"orders": True, "public.log": True}),
+        # Which of the two the source means cannot be told, so nothing is joined.
+        (
+            ["shop.orders", "archive.orders"],
+            "orders",
+            {"orders": False, "shop.orders": True, "archive.orders": True},
+        ),
+        # A name written the same way is that table, whatever else ends in it.
+        (["orders", "archive.orders"], "orders", {"orders": True, "archive.orders": True}),
+        (["public.orders"], "customers", {"customers": False, "public.orders": True}),
+    ],
+    ids=["one_schema", "two_schemas", "exact_name", "another_name"],
+)
+def test_a_schema_in_front_of_a_snapshot_name(
+    tmp_path: Path, snapshot: list[str], code_says: str, rows: dict[str, bool]
+) -> None:
+    """``orders`` was "not in the snapshot" and ``public.orders`` "touched by nobody"."""
+    pytest.importorskip("sqlglot")
+    write_repo(
+        tmp_path,
+        {
+            ".omitnix.yaml": "schema_snapshot: schema.json\n",
+            "schema.json": json.dumps({"tables": [{"name": name} for name in snapshot]}),
+            "report.sql": f"SELECT id FROM {code_says} WHERE id = 1;\n",
+        },
+    )
+    report = build_report(load_config(tmp_path))
+    assert {table.name: table.in_schema_snapshot for table in report.tables} == rows
+    touched = {table.name for table in report.tables if table.read_by}
+    assert touched == {code_says}
+    reasons = {item.code for item in report.file("report.sql").unresolved}
+    assert reasons == (set() if rows[code_says] else {"table_not_in_schema"})
 
 
 def test_missing_schema_snapshot_is_an_error(tmp_path: Path, with_test_adapters: None) -> None:

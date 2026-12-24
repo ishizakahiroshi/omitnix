@@ -28,7 +28,7 @@ pip install --upgrade "omitnix[all]"   # later, to update
 - a per-file index (summary, authentication, authorization check, tables read, tables written)
 - a reverse index from database tables back to the files that touch them
 
-It never connects to a database. Schema information, when used, is read from a JSON snapshot produced by another tool. The snapshot (`schema_snapshot` in `.omitnix.yaml`) must be a file inside the repository; a path or a link leading out of it is a configuration error.
+It never connects to a database. Schema information, when used, is read from a JSON snapshot produced by another tool. The snapshot (`schema_snapshot` in `.omitnix.yaml`) must be a file inside the repository; a path or a link leading out of it is a configuration error. A snapshot may name a table with its schema (`public.orders`): source that says `orders` is matched to it when only one name in the snapshot ends in `orders`, and the row is called `orders`. When two schemas have one, they stay apart.
 
 There used to be a second, human-readable rendering of the same facts, `.omitnix/index.md`. It was removed (2026-09) once a second tool ([OpenWiki](https://github.com/langchain-ai/openwiki)) started reading `index.json` and writing the readable document itself: two renderers of one set of facts drift out of sync, and on a real repository the flat Markdown table had grown to 3,538 rows that nobody opened. `omitnix` now writes the evidence; the document a person reads is somebody else's job.
 

@@ -67,6 +67,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   (`indirect_call_depth`) with the same reason everywhere. An include naming
   another host or another drive is reported as outside the repository
   without being opened.
+- A table the `schema_snapshot` names with its schema (`public.orders`) is the
+  same table as `orders` in source, when only one name in the snapshot ends in
+  `orders`. It used to be two rows: `orders`, reported as not in the snapshot,
+  and `public.orders`, touched by nobody. The one row is called `orders`. When
+  two schemas have a table of that name, they are kept apart as before.
 - `CREATE TABLE`, `ALTER TABLE` and `DROP TABLE` written as a string in a PHP,
   Python, Go, Rust or TS/JS file are read, and the table counts as written by
   that file. Such a file used to be `analyzed` with no tables and no reason.

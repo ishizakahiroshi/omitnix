@@ -10,11 +10,13 @@ from __future__ import annotations
 import json
 import os
 import stat
+from collections import Counter
+from functools import lru_cache
 from pathlib import Path, PurePath, PureWindowsPath
 
 from .errors import ConfigError
 
-__all__ = ["load_schema_tables"]
+__all__ = ["load_schema_tables", "snapshot_name"]
 
 #: How many links one snapshot path may pass through before it is refused as a loop.
 _MAX_LINKS = 40
@@ -147,3 +149,24 @@ def load_schema_tables(root: Path, snapshot: str) -> frozenset[str]:
         else:
             raise ConfigError(f"schema_snapshot has a table entry without a name: {path}")
     return frozenset(names)
+
+
+@lru_cache(maxsize=8)
+def _by_last_name(schema_tables: frozenset[str]) -> dict[str, str]:
+    """The snapshot's names by their last part, where only one name ends in it."""
+    last = {name: name.rpartition(".")[2] for name in schema_tables}
+    counts = Counter(last.values())
+    return {short: name for name, short in last.items() if counts[short] == 1}
+
+
+def snapshot_name(table: str, schema_tables: frozenset[str]) -> str | None:
+    """What the snapshot calls a table named in source, or None when it has no such table.
+
+    A snapshot of PostgreSQL says ``public.orders`` and source says ``orders``, and an
+    adapter records the last name only. They are one table when a single name in the
+    snapshot ends in it. When two schemas have an ``orders``, nothing says which one the
+    source means, and joining it to either would be a guess.
+    """
+    if table in schema_tables:
+        return table
+    return _by_last_name(schema_tables).get(table)

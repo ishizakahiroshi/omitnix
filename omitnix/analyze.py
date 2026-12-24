@@ -57,7 +57,7 @@ from .registry import (
     interpreter_of,
 )
 from .scan import SelectionResult, discover_repository_files, effective_exclude, select_files
-from .schema import load_schema_tables
+from .schema import load_schema_tables, snapshot_name
 
 TOOL = f"omitnix {__version__}"
 
@@ -372,7 +372,11 @@ def _table_index(
             for table in entry.value:
                 bucket.setdefault(table, set()).add(record.path)
 
-    names = sorted(set(read_by) | set(written_by) | set(schema_tables))
+    touched = set(read_by) | set(written_by)
+    # A snapshot's ``public.orders`` that source calls ``orders`` is one row, under the
+    # name the file records use.
+    joined = {snapshot_name(name, schema_tables) for name in touched}
+    names = sorted(touched | (schema_tables - joined))
     return tuple(
         _table_record(name, read_by, written_by, schema_tables, gap_files) for name in names
     )
@@ -390,7 +394,7 @@ def _table_record(
         name=name,
         read_by=tuple(sorted(read_by.get(name, ()))),
         written_by=tuple(sorted(written_by.get(name, ()))),
-        in_schema_snapshot=name in schema_tables,
+        in_schema_snapshot=snapshot_name(name, schema_tables) is not None,
         # A file that touches this table and could not be read in full. Its two entries
         # above are what was legible, not what the file does.
         unresolved_in=tuple(sorted(touched_by & gap_files)),

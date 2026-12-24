@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "c79e53ca5a6bcd7be2675200ccaa67d272344c3a",
+    "commit": "448e6a1f72e04e5395de1622d6b0b9d28ae34a87",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "partial": false,
@@ -139,8 +139,8 @@
   },
   "coverage": {
     "discovered": 138,
-    "analyzed": 78,
-    "unresolved": 7,
+    "analyzed": 77,
+    "unresolved": 8,
     "unknown": 0,
     "unclaimed": 53,
     "skipped_by_config": 0
@@ -2475,7 +2475,7 @@
     {
       "path": "tests/test_analyze.py",
       "adapter": "python",
-      "status": "analyzed",
+      "status": "unresolved",
       "fields": {
         "summary": {
           "state": "value",
@@ -2499,7 +2499,16 @@
           "state": "out_of_scope"
         }
       },
-      "unresolved": []
+      "unresolved": [
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: SELECT id FROM omitnix_placeholder WHERE id = 1;"
+        },
+        {
+          "code": "dynamic_table_name",
+          "detail": "the table name is a run-time value: SELECT id FROM omitnix_placeholder WHERE id = 1;"
+        }
+      ]
     },
     {
       "path": "tests/test_ci_workflow.py",
@@ -3424,14 +3433,15 @@
     "files": [
       "omitnix/adapters/_sql.py",
       "rewrite/truth/tools/make_synthetic.py",
+      "tests/test_analyze.py",
       "tests/test_extraction_cost.py",
       "tests/test_php_adapter.py",
       "tests/test_sql_ddl_in_source.py",
       "tests/test_sql_extraction_gaps.py",
       "tests/test_sql_table_roles.py"
     ],
-    "unresolved_count": 19,
+    "unresolved_count": 21,
     "unknown_count": 0,
-    "note": "19 statements in 7 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "21 statements in 8 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }

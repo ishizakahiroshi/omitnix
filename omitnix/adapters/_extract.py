@@ -36,6 +36,7 @@ from ..reasons import (
     SQL_UNSUPPORTED,
     TABLE_NOT_IN_SCHEMA,
 )
+from ..schema import snapshot_name
 from ._sql import (
     FORMAT_SPEC,
     PLACEHOLDER,
@@ -481,7 +482,7 @@ def check_against_schema(request: AnalysisRequest, findings: Findings) -> None:
     if not request.schema_tables:
         return
     for table in sorted(findings.reads | findings.writes):
-        if table not in request.schema_tables:
+        if snapshot_name(table, request.schema_tables) is None:
             findings.note(
                 TABLE_NOT_IN_SCHEMA, f"'{table}' is not in the configured schema snapshot"
             )
