@@ -19,6 +19,10 @@ from dataclasses import dataclass
 #: that resolves to this name is a table whose name is chosen at run time.
 PLACEHOLDER = "omitnix_placeholder"
 
+#: What may stand in front of a statement: blanks, an opening bracket, and comments.
+#: Possessive, so an unfinished ``/*`` is tried once and given up.
+_LEADING = re.compile(r"(?:[\s(;]|/\*[\s\S]*?\*/|--[^\n]*(?:\n|\Z))*+")
+
 #: A candidate has to open with a DML keyword *and* reach that keyword's own clause.
 #:
 #: Testing for a keyword and a clause independently is not enough, because English hits
@@ -30,19 +34,23 @@ PLACEHOLDER = "omitnix_placeholder"
 #: The deliberate cost: MySQL's multi-table ``DELETE t1 FROM t1 JOIN t2`` does not match,
 #: so it is not recognised as SQL at all. Widening the DELETE branch to allow a table
 #: list before FROM is exactly what lets the prose back in.
+#:
+#: The distance between the two is not limited. A column list is as long as it is, and a
+#: limit made a long statement vanish without a reason; prose of that length does not
+#: survive sqlglot. The pattern is tried at one position only, so the cost stays linear.
 _SQL_SHAPE = re.compile(
-    r"""^[\s(;]*(
-          SELECT\b[\s\S]{0,600}?\bFROM\b
+    r"""(
+          SELECT\b[\s\S]*?\bFROM\b
         | (?:INSERT|REPLACE)\s+(?:\w+\s+){0,3}?INTO\b
-        | UPDATE\b[\s\S]{0,300}?\bSET\b
+        | UPDATE\b[\s\S]*?\bSET\b
         | DELETE\s+(?:LOW_PRIORITY\s+|QUICK\s+|IGNORE\s+)*FROM\b
-        | WITH\b[\s\S]{0,300}?\bAS\s*\(
+        | WITH\b[\s\S]*?\bAS\s*\(
     )""",
     re.IGNORECASE | re.VERBOSE,
 )
 
 #: The opening keyword written the way SQL is conventionally written in source.
-_UPPERCASE_OPENER = re.compile(r"^[\s(;]*(SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH)\b")
+_UPPERCASE_OPENER = re.compile(r"(SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH)\b")
 
 #: Something only a query tends to carry. Required of a candidate whose keyword is not
 #: upper-case, because "select the item from the shelf" matches the SELECT ... FROM shape
@@ -112,18 +120,25 @@ class SqlReading:
     unsupported: int = 0
 
 
+def _after_leading(text: str) -> int:
+    """Where the statement itself starts. A comment in front of it names a query, or
+    carries a hint or a trace id, and does not make it something other than SQL."""
+    match = _LEADING.match(text)
+    return match.end() if match is not None else 0
+
+
 def reads_as_written_sql(text: str) -> bool:
     """Whether the opening keyword is upper-case, the way source code writes SQL.
 
     Used to decide whether a string the parser refused is worth reporting: prose that
     sqlglot cannot read is not a finding, it is prose.
     """
-    return bool(_UPPERCASE_OPENER.match(text))
+    return bool(_UPPERCASE_OPENER.match(text, _after_leading(text)))
 
 
 def looks_like_sql(text: str) -> bool:
     """Whether a string literal is worth handing to the SQL parser at all."""
-    if not _SQL_SHAPE.match(text):
+    if not _SQL_SHAPE.match(text, _after_leading(text)):
         return False
     return reads_as_written_sql(text) or bool(_CLAUSE_EVIDENCE.search(text))
 

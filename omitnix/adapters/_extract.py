@@ -71,8 +71,10 @@ __all__ = [
     "sql_text",
     "summary_from_leading_comments",
     "syntax_error_reason",
+    "unescape",
     "unread_candidates",
     "value_of",
+    "written_text",
 ]
 
 # --- reason codes -----------------------------------------------------------------
@@ -212,6 +214,70 @@ def node_key(node: Any) -> tuple[int, int, str]:
     return (node.start_byte, node.end_byte, node.type)
 
 
+#: The one-letter escapes the supported languages share.
+_LETTER_ESCAPES = {
+    "a": "\a",
+    "b": "\b",
+    "e": "\x1b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "v": "\v",
+}
+_NUMBERED_ESCAPE = re.compile(r"[xuU]\{?([0-9A-Fa-f]{1,8})\}?|([0-7]{1,3})")
+
+
+def unescape(written: str) -> str:
+    r"""The character an escape sequence in source stands for.
+
+    ``"SELECT id\nFROM orders"`` holds a line break. Left as a backslash and an ``n``, the
+    word after it became ``nFROM``, the string stopped looking like SQL, and the statement
+    vanished with no reason recorded.
+
+    One table for every language: the grammars only call something an escape sequence where
+    their language does, and where two languages share a spelling they agree on its
+    meaning. A line continuation is nothing. What cannot be read as one character -- half a
+    surrogate pair, a character by name -- stays as it was written.
+    """
+    body = written[1:]
+    if body in ("\n", "\r\n", "\r"):
+        return ""
+    if body in _LETTER_ESCAPES:
+        return _LETTER_ESCAPES[body]
+    numbered = _NUMBERED_ESCAPE.fullmatch(body)
+    if numbered is not None:
+        hexadecimal, octal = numbered.groups()
+        code = int(hexadecimal, 16) if hexadecimal else int(octal, 8)
+        if code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+            return written
+        return chr(code)
+    return body if len(body) == 1 else written
+
+
+def written_text(node: Any) -> str:
+    """The value of a node holding literal characters, its escape sequences read.
+
+    Most grammars give an escape a node beside the text around it; Python's puts it inside
+    the text node, so the pieces between the escapes are cut out by position.
+    """
+    if node.type == "escape_sequence":
+        return unescape(text_of(node))
+    escapes = [child for child in node.children if child.type == "escape_sequence"]
+    if not escapes:
+        return text_of(node)
+    source = node.text
+    parts: list[str] = []
+    position = 0
+    for escape in escapes:
+        start = escape.start_byte - node.start_byte
+        parts.append(source[position:start].decode("utf-8", "replace"))
+        parts.append(unescape(text_of(escape)))
+        position = escape.end_byte - node.start_byte
+    parts.append(source[position:].decode("utf-8", "replace"))
+    return "".join(parts)
+
+
 def value_of(
     node: Any, shape: StringShape, read: set[tuple[int, int, str]] | None = None
 ) -> tuple[str, bool]:
@@ -225,7 +291,7 @@ def value_of(
     if kind in shape.content:
         if read is not None:
             read.add(node_key(node))
-        return text_of(node), False
+        return written_text(node), False
     if kind in shape.ignored:
         return "", False
     if shape.concatenation and kind == shape.concatenation:

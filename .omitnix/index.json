@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "b3249b3fa5a9c681bfdf6aeed37537daf0b2b04f",
+    "commit": "77f542f318b22049e5f893bd03420afa06431cd7",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "partial": false,
@@ -139,8 +139,8 @@
   },
   "coverage": {
     "discovered": 136,
-    "analyzed": 80,
-    "unresolved": 3,
+    "analyzed": 79,
+    "unresolved": 4,
     "unknown": 0,
     "unclaimed": 53,
     "skipped_by_config": 0
@@ -677,7 +677,7 @@
     {
       "path": "omitnix/adapters/_sql.py",
       "adapter": "python",
-      "status": "analyzed",
+      "status": "unresolved",
       "fields": {
         "summary": {
           "state": "value",
@@ -701,7 +701,12 @@
           "state": "out_of_scope"
         }
       },
-      "unresolved": []
+      "unresolved": [
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: ( SELECT\\b[\\s\\S]*?\\bFROM\\b | (?:INSERT|REPLACE)\\s+(?:\\w+\\s+){0,3}?INTO..."
+        }
+      ]
     },
     {
       "path": "omitnix/adapters/_treesitter.py",
@@ -1925,6 +1930,7 @@
         "reads": {
           "state": "value",
           "value": [
+            "customers",
             "invoices",
             "orders",
             "payments",
@@ -2723,7 +2729,7 @@
     {
       "path": "tests/test_install_hints.py",
       "adapter": "python",
-      "status": "unresolved",
+      "status": "analyzed",
       "fields": {
         "summary": {
           "state": "value",
@@ -2736,8 +2742,10 @@
           "state": "not_configured"
         },
         "reads": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "orders"
+          ]
         },
         "writes": {
           "state": "none_observed",
@@ -2747,12 +2755,7 @@
           "state": "out_of_scope"
         }
       },
-      "unresolved": [
-        {
-          "code": "sql_unreadable",
-          "detail": "sqlglot could not read: SELECT id FROM orders;\\n"
-        }
-      ]
+      "unresolved": []
     },
     {
       "path": "tests/test_output.py",
@@ -2942,7 +2945,7 @@
     {
       "path": "tests/test_sql_extraction_gaps.py",
       "adapter": "python",
-      "status": "analyzed",
+      "status": "unresolved",
       "fields": {
         "summary": {
           "state": "value",
@@ -2955,18 +2958,39 @@
           "state": "not_configured"
         },
         "reads": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "orders"
+          ]
         },
         "writes": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "orders"
+          ]
         },
         "screen_to_api": {
           "state": "out_of_scope"
         }
       },
-      "unresolved": []
+      "unresolved": [
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: SELECT omitnix_placeholder FROM orders o"
+        },
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: select omitnix_placeholder from orders o where 1 = 1"
+        },
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: WITH recent ( omitnix_placeholder ) AS (SELECT * FROM orders) SELECT 1..."
+        },
+        {
+          "code": "select_star",
+          "detail": "the tables are known, the columns are not: WITH recent ( omitnix_placeholder ) AS (SELECT * FROM orders) SELECT 1..."
+        }
+      ]
     },
     {
       "path": "tests/test_workspace.py",
@@ -3053,11 +3077,14 @@
     {
       "name": "customers",
       "read_by": [
-        ".semgrep/examples/orders_export.php"
+        ".semgrep/examples/orders_export.php",
+        "rewrite/truth/tools/make_synthetic.py"
       ],
       "written_by": [],
       "in_schema_snapshot": false,
-      "unresolved_in": []
+      "unresolved_in": [
+        "rewrite/truth/tools/make_synthetic.py"
+      ]
     },
     {
       "name": "invoices",
@@ -3078,13 +3105,18 @@
         ".semgrep/examples/orders_export.php",
         ".semgrep/examples/orders_list.php",
         "rewrite/truth/tools/make_synthetic.py",
-        "tests/test_php_adapter.py"
+        "tests/test_install_hints.py",
+        "tests/test_php_adapter.py",
+        "tests/test_sql_extraction_gaps.py"
       ],
-      "written_by": [],
+      "written_by": [
+        "tests/test_sql_extraction_gaps.py"
+      ],
       "in_schema_snapshot": false,
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py",
-        "tests/test_php_adapter.py"
+        "tests/test_php_adapter.py",
+        "tests/test_sql_extraction_gaps.py"
       ]
     },
     {
@@ -3136,12 +3168,13 @@
   ],
   "table_gaps": {
     "files": [
+      "omitnix/adapters/_sql.py",
       "rewrite/truth/tools/make_synthetic.py",
-      "tests/test_install_hints.py",
-      "tests/test_php_adapter.py"
+      "tests/test_php_adapter.py",
+      "tests/test_sql_extraction_gaps.py"
     ],
-    "unresolved_count": 6,
+    "unresolved_count": 9,
     "unknown_count": 0,
-    "note": "6 statements in 3 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "9 statements in 4 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }

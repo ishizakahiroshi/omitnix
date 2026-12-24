@@ -45,6 +45,7 @@ from ._extract import (
     node_key,
     syntax_error_reason,
     unread_candidates,
+    written_text,
 )
 from ._sql import (
     FORMAT_SPEC,
@@ -130,7 +131,7 @@ def _value_of(
     if kind in _CONTENT_TYPES:
         if read is not None:
             read.add(node_key(node))
-        return text_of(node), False
+        return written_text(node), False
     if kind in _DELIMITER_TYPES:
         return "", False
     if constants and kind == "name":
