@@ -335,8 +335,21 @@ def _in_later_part(node, body, exp) -> bool:
     return False
 
 
+def _query_names(statement, exp) -> set[str]:
+    """Every name a ``WITH`` in the statement defines."""
+    return {
+        definition.alias_or_name.casefold()
+        for clause in statement.find_all(exp.With)
+        for definition in clause.expressions
+    }
+
+
 def _is_query_name(table, exp) -> bool:
     """Whether this name means a ``WITH`` query rather than a table.
+
+    Asked only of a name some ``WITH`` defines (see :func:`_query_names`): it climbs from
+    the table to the top, and the branches of a long ``UNION`` are nested as deep as the
+    ``UNION`` is long.
 
     Decided by where it stands. Inside ``WITH orders AS (SELECT ... FROM orders)`` the name
     is still the table, and outside it is the query; taking every ``orders`` in the
@@ -414,13 +427,16 @@ def read_sql(sql: str) -> SqlReading:
         targets = _write_targets(statement, exp)
         not_tables = _not_tables(statement, exp)
         named = list(statement.find_all(exp.Table))
+        query_names = _query_names(statement, exp)
         dropped_from = _dropped_from(statement, exp)
         if isinstance(dropped_from, exp.Identifier):
             named.append(dropped_from)
 
         for table in named:
             name = table.name
-            if not name or id(table) in not_tables or _is_query_name(table, exp):
+            if not name or id(table) in not_tables:
+                continue
+            if name.casefold() in query_names and _is_query_name(table, exp):
                 continue
             if PLACEHOLDER in name:
                 # The whole name, or part of it (see attach_holes), is a run-time value.

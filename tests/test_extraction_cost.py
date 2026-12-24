@@ -85,3 +85,21 @@ def test_many_short_strings_are_deduplicated_in_linear_time(
     absolute.write_text(source, encoding="utf-8")
     request = AnalysisRequest(path=rel, absolute_path=absolute, text=source)
     assert _elapsed(lambda: adapter.analyze(request)) < 4 * _BOUND_SECONDS
+
+
+@pytest.mark.parametrize(
+    "opening",
+    ["", "WITH recent AS (SELECT 1 AS id) ", "INSERT INTO archive (id) "],
+    ids=["select", "with", "insert"],
+)
+def test_a_long_union_is_read_in_linear_time(opening: str) -> None:
+    """Each branch sits one level deeper than the next, and every table was followed up
+    to the top to see whether a ``WITH`` names it, also where no ``WITH`` could."""
+    pytest.importorskip("sqlglot")
+    from omitnix.adapters._sql import read_sql
+
+    count = 8_000
+    sql = opening + " UNION ALL ".join(f"SELECT id FROM t{n}" for n in range(count))
+    readings = []
+    assert _elapsed(lambda: readings.append(read_sql(sql))) < _BOUND_SECONDS
+    assert len(readings[0].reads) == count

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "7d2634fe14a868e2f96c0a6e5f85bb1edc06efda",
+    "commit": "4f44d48c3f98e1a8623b92536145e43220480896",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "partial": false,
@@ -139,8 +139,8 @@
   },
   "coverage": {
     "discovered": 137,
-    "analyzed": 79,
-    "unresolved": 5,
+    "analyzed": 78,
+    "unresolved": 6,
     "unknown": 0,
     "unclaimed": 53,
     "skipped_by_config": 0
@@ -2613,7 +2613,7 @@
     {
       "path": "tests/test_extraction_cost.py",
       "adapter": "python",
-      "status": "analyzed",
+      "status": "unresolved",
       "fields": {
         "summary": {
           "state": "value",
@@ -2630,14 +2630,29 @@
           "value": []
         },
         "writes": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "archive"
+          ]
         },
         "screen_to_api": {
           "state": "out_of_scope"
         }
       },
-      "unresolved": []
+      "unresolved": [
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: WITH recent AS (SELECT 1 AS id)"
+        },
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: SELECT id FROM tomitnix_placeholder"
+        },
+        {
+          "code": "dynamic_table_name",
+          "detail": "the table name is a run-time value: SELECT id FROM tomitnix_placeholder"
+        }
+      ]
     },
     {
       "path": "tests/test_gate.py",
@@ -3095,6 +3110,17 @@
   ],
   "tables": [
     {
+      "name": "archive",
+      "read_by": [],
+      "written_by": [
+        "tests/test_extraction_cost.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_extraction_cost.py"
+      ]
+    },
+    {
       "name": "archived_orders",
       "read_by": [],
       "written_by": [
@@ -3259,12 +3285,13 @@
     "files": [
       "omitnix/adapters/_sql.py",
       "rewrite/truth/tools/make_synthetic.py",
+      "tests/test_extraction_cost.py",
       "tests/test_php_adapter.py",
       "tests/test_sql_extraction_gaps.py",
       "tests/test_sql_table_roles.py"
     ],
-    "unresolved_count": 10,
+    "unresolved_count": 13,
     "unknown_count": 0,
-    "note": "10 statements in 5 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "13 statements in 6 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }
