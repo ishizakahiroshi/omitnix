@@ -165,6 +165,12 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   index taken away with `ON customers` is a write to `customers`, as creating
   it already was, and so is a trigger created or taken away; `CREATE TRIGGER`
   used to read it.
+- A statement only MySQL writes is read where it used to be `sql_unsupported`:
+  `CREATE TABLE` with backticks, `KEY` and `ENGINE=InnoDB` as `mysqldump` writes
+  it, `ALTER TABLE ... CHANGE`, `MODIFY` or `RENAME INDEX`, `TRUNCATE` with
+  backticks. No table of a MySQL dump was in the index. What MySQL's reading
+  does not give a table for (`SHOW COLUMNS FROM orders`, `LOCK TABLES`) is still
+  `sql_unsupported`.
 - `CREATE TABLE` no longer lists the tables its foreign keys point at, or its
   `LIKE` source, as written. They are read, as they already were in
   `ALTER TABLE ... REFERENCES`. `MERGE INTO`, `COPY ... FROM`, the new name in

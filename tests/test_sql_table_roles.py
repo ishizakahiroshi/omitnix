@@ -186,6 +186,58 @@ def test_an_insert_target_is_a_table_whatever_the_query_names_are() -> None:
     ) == ({"staging"}, {"orders"})
 
 
+@pytest.mark.parametrize(
+    ("sql", "reads", "writes"),
+    [
+        (
+            "CREATE TABLE `order_items` (\n"
+            "  `id` int NOT NULL AUTO_INCREMENT,\n"
+            "  `order_id` int DEFAULT NULL COMMENT 'which order',\n"
+            "  PRIMARY KEY (`id`),\n"
+            "  KEY `by_order` (`order_id`),\n"
+            "  CONSTRAINT `belongs` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`)\n"
+            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+            {"orders"},
+            {"order_items"},
+        ),
+        ("CREATE TABLE IF NOT EXISTS `order_copy` LIKE `orders`", {"orders"}, {"order_copy"}),
+        ("ALTER TABLE orders CHANGE note remark INT", set(), {"orders"}),
+        ("ALTER TABLE orders MODIFY COLUMN note TEXT", set(), {"orders"}),
+        ("EXPLAIN SELECT id FROM orders", {"orders"}, set()),
+    ],
+)
+def test_a_statement_only_mysql_understands_is_read(
+    sql: str, reads: set[str], writes: set[str]
+) -> None:
+    """The default dialect does not refuse these. It returns an opaque command, which
+    ended the search for a dialect, so no table of a MySQL dump was in the index."""
+    assert roles(sql) == (reads, writes)
+    assert read_sql(sql).unsupported == 0
+
+
+def test_the_statements_around_one_only_mysql_understands_keep_their_reading() -> None:
+    """MySQL takes a name in double quotes for a string, so it must not read the rest."""
+    reading = read_sql(
+        'SELECT id FROM "customers"; ALTER TABLE orders CHANGE note remark INT'
+    )
+    assert (reading.reads, reading.writes, reading.unsupported) == (
+        ("customers",),
+        ("orders",),
+        0,
+    )
+
+
+@pytest.mark.parametrize(
+    "sql",
+    ["SHOW COLUMNS FROM orders", "SHOW CREATE TABLE orders", "SET NAMES utf8", "CALL close(1)"],
+)
+def test_a_statement_that_shows_no_table_to_any_dialect_stays_unsupported(sql: str) -> None:
+    """MySQL's dialect reads some of these and drops the table they name. Taking that for
+    an answer would lose the reason and gain nothing."""
+    reading = read_sql(sql)
+    assert (reading.reads, reading.writes, reading.unsupported) == ((), (), 1)
+
+
 def test_the_parser_does_not_print_its_own_warnings(caplog: pytest.LogCaptureFixture) -> None:
     """The fallback is reported as ``sql_unsupported``. Printed as well, one line per
     statement and with no file name, it buried the run's own output."""

@@ -182,8 +182,39 @@ def _parse(sql: str):
         except Exception:  # noqa: BLE001 - sqlglot raises several unrelated types
             continue
         if any(statement is not None for statement in statements):
-            return statements
+            return [
+                read
+                for statement in statements
+                for read in (_mysql_reading(statement) or [statement])
+            ]
     return None
+
+
+def _mysql_reading(statement):
+    """What MySQL's dialect makes of a statement read only as an opaque command, or None.
+
+    The default dialect does not refuse MySQL's own DDL -- ``CREATE TABLE`` with backticks,
+    ``KEY`` and ``ENGINE=InnoDB``, ``ALTER TABLE ... CHANGE`` -- it hands back a command, so
+    nothing else was tried and every table of a MySQL dump was missing. Only that one
+    statement is read again: MySQL takes a name in double quotes for a string, and would
+    lose tables from the statements around it.
+
+    Taken only when it names a table. ``SHOW COLUMNS FROM orders`` is a statement MySQL's
+    dialect knows and whose table it does not give, and that has to stay unsupported.
+    """
+    import sqlglot
+    from sqlglot import expressions as exp
+
+    if not isinstance(statement, exp.Command):
+        return None
+    try:
+        with _quiet_sqlglot():
+            again = sqlglot.parse(statement.sql(), read="mysql")
+    except Exception:  # noqa: BLE001 - see _parse
+        return None
+    if any(read is None or isinstance(read, exp.Command) for read in again):
+        return None
+    return again if any(read.find(exp.Table) for read in again) else None
 
 
 #: Where each kind of DDL statement keeps the object it acts on. Measured against

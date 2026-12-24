@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "6f587e04283d54d7eafcd6b38d2ce65aa0070d07",
+    "commit": "245c07c2699a58cefce428f81b4ca883ad7fcc9b",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "partial": false,
@@ -3041,6 +3041,7 @@
           "state": "value",
           "value": [
             "b",
+            "customers",
             "nodes",
             "orders",
             "staging"
@@ -3183,12 +3184,14 @@
       "name": "customers",
       "read_by": [
         ".semgrep/examples/orders_export.php",
-        "rewrite/truth/tools/make_synthetic.py"
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_table_roles.py"
       ],
       "written_by": [],
       "in_schema_snapshot": false,
       "unresolved_in": [
-        "rewrite/truth/tools/make_synthetic.py"
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_table_roles.py"
       ]
     },
     {
