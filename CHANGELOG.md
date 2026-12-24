@@ -141,7 +141,6 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 - A run-time value written directly against a table name (`wp_{$suffix}`,
   `log_%s`) now makes the table a run-time value (`dynamic_table_name`)
   instead of recording the visible prefix (`wp_`, `log_`) as a table.
-
 - An escape sequence in a string is read as the character it stands for, in
   PHP, Python, Go, Rust and TS/JS. A statement written with `\n` between its
   lines (`"SELECT id\nFROM orders"`) used to be passed over, leaving the file
@@ -152,7 +151,6 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 - A statement whose `FROM` comes more than 600 characters after its `SELECT`
   is read. It used to be passed over without a reason, so a file with a long
   column list could read as touching no table.
-
 - The name of an index, a constraint, a trigger, a sequence, a function or a
   database is no longer listed as a table (`ALTER TABLE customers DROP INDEX
   by_name`, `DROP INDEX by_name`, `CREATE DATABASE shop`, `USE shop`). An
@@ -170,7 +168,8 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   standard error. The same statements are still reported as
   `sql_unsupported`, with the file they are in.
 
-  These can add tables and reasons to a committed `index.json`, so
+  The changes to what is read as SQL, and to what counts as a table, can add
+  tables and reasons to a committed `index.json` and take some out, so
   `--check` reports it out of date until it is regenerated.
 - A file with no extension whose first line passes `env` an option that
   takes a value (`#!/usr/bin/env -u HOME php`, `-C DIR`, `-P PATH`,
