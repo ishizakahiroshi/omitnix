@@ -304,6 +304,17 @@ def test_check_calls_an_index_of_the_wrong_shape_out_of_date(
     assert "could not be read" in err
 
 
+def test_check_with_files_is_refused(tmp_path: Path, with_test_adapters: None) -> None:
+    """The named files were compared with the whole index, so an index that was current
+    came back out of date, with every other file "removed"."""
+    root = clean_repo(tmp_path)
+    assert run(["--root", str(root)])[0] == EXIT_OK
+    code, _, err = run(["--root", str(root), "--check", "--files", "api/orders_list.flow"])
+    assert code == EXIT_ERROR
+    assert "--check cannot be combined with --files" in err
+    assert "out of date" not in err
+
+
 def test_check_says_when_another_version_wrote_the_index(
     tmp_path: Path, with_test_adapters: None
 ) -> None:

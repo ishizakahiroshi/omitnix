@@ -711,6 +711,16 @@ def main(argv: list[str] | None = None, out=None, err=None) -> int:
         print("omitnix: --gate cannot be combined with --check or --write", file=err)
         return EXIT_ERROR
 
+    if args.check and args.files:
+        # A part of the repository compared with the index of all of it is always
+        # different, and the answer would tell the reader to regenerate a good index.
+        print(
+            "omitnix: --check cannot be combined with --files: it compares the whole "
+            "index. Use --gate --files to check new files",
+            file=err,
+        )
+        return EXIT_ERROR
+
     if args.since is not None and not args.gate:
         # Refused rather than ignored. A CI job written as `omitnix --since <base>`, with
         # --gate left off by mistake, would otherwise do a full run and go green while

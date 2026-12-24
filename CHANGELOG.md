@@ -203,6 +203,9 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   line that describes the file is. The other adapters already did this. A
   new PHP file whose header holds nothing else is now refused by `--gate`
   with "no summary".
+- `--check --files ...` is a usage error (exit 2) that says so. It compared
+  the named files with the whole index, so a current index was reported out of
+  date with every other file "removed".
 - `--files` now names, on standard error, each requested path that is not a
   file under the root, as `--gate` already did. It used to drop them
   silently and report `Coverage: 0/0 analyzed`. The exit code is unchanged.
