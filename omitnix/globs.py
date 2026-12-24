@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
+from .errors import ConfigError
+
 __all__ = ["glob_match", "is_excluded", "matches_any", "normalize", "directory_is_pruned"]
 
 
@@ -59,7 +61,8 @@ def _compile(pattern: str) -> re.Pattern[str]:
                 out.append(re.escape(char))
                 i += 1
                 continue
-            body = pattern[i + 1 : end].replace("\\", "\\\\")
+            # A ``[``, or a doubled ``&``, ``~`` or ``|``, is only a character here.
+            body = re.sub(r"[\\\[&~|]", r"\\\g<0>", pattern[i + 1 : end])
             if body[:1] in ("!", "^"):
                 body = "^" + body[1:]
             out.append(f"[{body}]")
@@ -68,7 +71,11 @@ def _compile(pattern: str) -> re.Pattern[str]:
         out.append(re.escape(char))
         i += 1
     out.append(r")\Z")
-    return re.compile("".join(out))
+    try:
+        return re.compile("".join(out))
+    except re.error as exc:
+        # The one thing here that can be malformed is a range written backwards.
+        raise ConfigError(f"the pattern '{pattern}' cannot be read: {exc.msg}") from exc
 
 
 def glob_match(pattern: str, path: str) -> bool:
@@ -84,15 +91,17 @@ def directory_is_pruned(exclude: tuple[str, ...], rel_dir: str) -> bool:
 
     Pruning is an optimisation, and a wrong optimisation would silently drop files --
     the one failure mode this tool exists to prevent. So it only fires on patterns that
-    provably cover the whole subtree: an exact match on the directory, or a recursive
-    ``.../**`` pattern whose prefix matches it.
+    provably cover the whole subtree: one that names the directory, or a recursive
+    ``.../**`` pattern whose prefix matches it. ``build/*`` is neither: it names the
+    direct children of ``build`` by position, so ``build/sub`` is walked and only the
+    files directly under ``build`` are excluded.
     """
     rel_dir = normalize(rel_dir)
     if not rel_dir:
         return False
     for pattern in exclude:
         pattern = normalize(pattern)
-        if glob_match(pattern, rel_dir):
+        if pattern.rpartition("/")[2] != "*" and glob_match(pattern, rel_dir):
             return True
         if pattern.endswith("/**") and glob_match(pattern[:-3], rel_dir):
             return True

@@ -88,6 +88,12 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   and `--gate` kept them, so one configuration gave two file counts. A
   committed `index.json` built on such a pattern loses those files when
   regenerated.
+- `build/*` excludes the files directly under `build` and nothing deeper,
+  however the files were found. The directory walk (`--all-files`) also
+  dropped everything under `build/sub`.
+- An `include`, `exclude`, `gate_exemptions` or `--exclude-repo` pattern with
+  a range written backwards (`[z-a]`) is now a usage error (exit 2) naming the
+  pattern, instead of a traceback.
 - python: a decorator written without parentheses (`@require_session`) is
   now an observed authentication or authorization call, as
   `@require_session()` already was.
