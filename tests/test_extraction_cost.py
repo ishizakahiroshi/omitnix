@@ -103,3 +103,24 @@ def test_a_long_union_is_read_in_linear_time(opening: str) -> None:
     readings = []
     assert _elapsed(lambda: readings.append(read_sql(sql))) < _BOUND_SECONDS
     assert len(readings[0].reads) == count
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "WITH recent AS (SELECT id FROM orders) {chain}",
+        "WITH recent AS (SELECT id FROM orders), again AS ({chain}) SELECT id FROM again",
+        "WITH recent AS (SELECT id FROM orders UNION ALL {chain}) SELECT id FROM recent",
+        "WITH RECURSIVE recent AS (SELECT id FROM orders UNION ALL {chain}) SELECT id FROM recent",
+    ],
+    ids=["outside", "next_definition", "own_definition", "recursive"],
+)
+def test_a_query_name_used_all_along_a_union_is_read_in_linear_time(sql: str) -> None:
+    """Each use of the name was followed up through every branch above it."""
+    pytest.importorskip("sqlglot")
+    from omitnix.adapters._sql import read_sql
+
+    chain = " UNION ALL ".join(["SELECT id FROM recent"] * 6_000)
+    readings = []
+    assert _elapsed(lambda: readings.append(read_sql(sql.format(chain=chain)))) < _BOUND_SECONDS
+    assert readings[0].reads == ("orders",)

@@ -326,15 +326,6 @@ def _write_targets(statement, exp) -> set[int]:
     return targets
 
 
-def _in_later_part(node, body, exp) -> bool:
-    """Whether ``node`` is in ``body`` after its first ``UNION``."""
-    while node is not None and node is not body.parent:
-        if isinstance(node.parent, exp.SetOperation) and node.arg_key == "expression":
-            return True
-        node = node.parent
-    return False
-
-
 def _query_names(statement, exp) -> set[str]:
     """Every name a ``WITH`` in the statement defines."""
     return {
@@ -344,12 +335,10 @@ def _query_names(statement, exp) -> set[str]:
     }
 
 
-def _is_query_name(table, exp) -> bool:
-    """Whether this name means a ``WITH`` query rather than a table.
+class _QueryScopes:
+    """Whether a name means a ``WITH`` query rather than a table, asked of one statement.
 
-    Asked only of a name some ``WITH`` defines (see :func:`_query_names`): it climbs from
-    the table to the top, and the branches of a long ``UNION`` are nested as deep as the
-    ``UNION`` is long.
+    Asked only of a name some ``WITH`` defines (see :func:`_query_names`).
 
     Decided by where it stands. Inside ``WITH orders AS (SELECT ... FROM orders)`` the name
     is still the table, and outside it is the query; taking every ``orders`` in the
@@ -357,38 +346,80 @@ def _is_query_name(table, exp) -> bool:
     none. A definition sees the ones before it, and itself only when it is recursive:
     either the statement says ``RECURSIVE``, or -- in the dialects that have no such word
     -- the name is used in the part after ``UNION``.
-    """
-    if table.args.get("db") is not None:
-        return False
-    if isinstance(table.parent, exp.Insert) or (
-        isinstance(table.parent, exp.Schema) and isinstance(table.parent.parent, exp.Insert)
-    ):
-        return False  # what an INSERT fills is a table
-    name = table.name.casefold()
 
-    inside = None  # the definition being climbed out of
-    node = table
-    while node is not None:
-        if isinstance(node, exp.CTE):
-            inside = node
-        elif not isinstance(node, exp.With):
-            clause = next(
-                (value for value in node.args.values() if isinstance(value, exp.With)), None
-            )
+    The branches of a long ``UNION`` are nested as deep as the ``UNION`` is long, so the
+    way up from a name is remembered: each node of the statement is climbed through once,
+    however many names stand below it.
+    """
+
+    def __init__(self, exp) -> None:
+        self._exp = exp
+        #: node -> (the nearest node at or above it that is a definition or carries a
+        #: ``WITH``, whether the way there leaves a later part of a ``UNION``).
+        self._up: dict[int, tuple[object, bool]] = {}
+
+    def _with_of(self, node):
+        return next(
+            (value for value in node.args.values() if isinstance(value, self._exp.With)), None
+        )
+
+    def _leaves_later_part(self, node) -> bool:
+        return isinstance(node.parent, self._exp.SetOperation) and node.arg_key == "expression"
+
+    def _climb(self, node) -> tuple[object, bool]:
+        """:attr:`_up` for one node. ``(None, ...)`` when nothing above it matters."""
+        passed = []
+        while node is not None and id(node) not in self._up:
+            if isinstance(node, self._exp.CTE) or self._with_of(node) is not None:
+                self._up[id(node)] = (node, False)
+                break
+            passed.append(node)
+            node = node.parent
+        stop, later = self._up[id(node)] if node is not None else (None, False)
+        for node in reversed(passed):
+            later = later or self._leaves_later_part(node)
+            self._up[id(node)] = (stop, later)
+        return stop, later
+
+    def is_query_name(self, table) -> bool:
+        exp = self._exp
+        if table.args.get("db") is not None:
+            return False
+        if isinstance(table.parent, exp.Insert) or (
+            isinstance(table.parent, exp.Schema) and isinstance(table.parent.parent, exp.Insert)
+        ):
+            return False  # what an INSERT fills is a table
+        name = table.name.casefold()
+
+        inside = None  # the definition being climbed out of
+        in_later_part = False  # whether the name is in it after its first ``UNION``
+        node = table
+        while node is not None:
+            node, later = self._climb(node)
+            in_later_part = in_later_part or later
+            if node is None:
+                break
+            if isinstance(node, exp.CTE):
+                inside = node
+                node = node.parent
+                if isinstance(node, exp.With):
+                    node = node.parent
+                if node is None:
+                    break
+            clause = self._with_of(node)
             if clause is not None:
                 for definition in clause.expressions:
                     own = definition is inside
-                    if own and not (
-                        clause.args.get("recursive") or _in_later_part(table, inside.this, exp)
-                    ):
+                    if own and not (clause.args.get("recursive") or in_later_part):
                         break
                     if definition.alias_or_name.casefold() == name:
                         return True
                     if own and not clause.args.get("recursive"):
                         break
             inside = None
-        node = node.parent
-    return False
+            in_later_part = in_later_part or self._leaves_later_part(node)
+            node = node.parent
+        return False
 
 
 def _selects_star(statement, exp) -> bool:
@@ -428,6 +459,7 @@ def read_sql(sql: str) -> SqlReading:
         not_tables = _not_tables(statement, exp)
         named = list(statement.find_all(exp.Table))
         query_names = _query_names(statement, exp)
+        scopes = _QueryScopes(exp)
         dropped_from = _dropped_from(statement, exp)
         if isinstance(dropped_from, exp.Identifier):
             named.append(dropped_from)
@@ -436,7 +468,7 @@ def read_sql(sql: str) -> SqlReading:
             name = table.name
             if not name or id(table) in not_tables:
                 continue
-            if name.casefold() in query_names and _is_query_name(table, exp):
+            if name.casefold() in query_names and scopes.is_query_name(table):
                 continue
             if PLACEHOLDER in name:
                 # The whole name, or part of it (see attach_holes), is a run-time value.

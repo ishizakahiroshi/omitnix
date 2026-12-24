@@ -128,6 +128,9 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   size. Some strings and comments could hold up a run or a `--gate` for
   minutes; they are now read in time proportional to their length, with the
   same results.
+- A long `UNION ALL` whose branches read the name a `WITH` gave to a query is
+  read in time proportional to its length. Six thousand branches took about 24
+  seconds. The tables found are the same.
 - A PHP statement sqlglot can only read as an opaque command
   (`REPLACE INTO ...`) is now `unresolved` with `sql_unsupported`, as it
   already was in the other adapters, instead of leaving the file `analyzed`
