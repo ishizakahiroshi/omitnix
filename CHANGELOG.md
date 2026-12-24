@@ -146,8 +146,12 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   lines (`"SELECT id\nFROM orders"`) used to be passed over, leaving the file
   `analyzed` with no tables and no reason; with `\'`, `\t` or a line
   continuation in it, it was `sql_unreadable`.
-- A SQL string that opens with a comment (`"/* list */ SELECT ..."`) is read.
-  It used to be passed over without a reason.
+- A SQL string that opens with a comment (`"/* list */ SELECT ..."`, or one
+  starting with `--` or `#`) is read. It used to be passed over without a
+  reason.
+- A statement that quotes names with backticks and holds a string ending in a
+  backslash, as `LIKE ? ESCAPE '\'` for SQLite does, is read. The default and
+  the MySQL reading both refuse it, so SQLite's is now tried after them.
 - A statement whose `FROM` comes more than 600 characters after its `SELECT`
   is read. It used to be passed over without a reason, so a file with a long
   column list could read as touching no table.

@@ -24,7 +24,7 @@ PLACEHOLDER = "omitnix_placeholder"
 
 #: What may stand in front of a statement: blanks, an opening bracket, and comments.
 #: Possessive, so an unfinished ``/*`` is tried once and given up.
-_LEADING = re.compile(r"(?:[\s(;]|/\*[\s\S]*?\*/|--[^\n]*(?:\n|\Z))*+")
+_LEADING = re.compile(r"(?:[\s(;]|/\*[\s\S]*?\*/|(?:--|\#)[^\n]*(?:\n|\Z))*+")
 
 #: A candidate has to open with a DML keyword *and* reach that keyword's own clause.
 #:
@@ -166,15 +166,16 @@ def _quiet_sqlglot() -> Iterator[None]:
 
 
 def _parse(sql: str):
-    """Parse with sqlglot, falling back to the MySQL dialect.
+    r"""Parse with sqlglot, falling back to the MySQL dialect and then to SQLite's.
 
     The default dialect rejects MySQL's backtick quoting, which is exactly the quoting
-    style a PHP codebase is most likely to use. Trying it second costs nothing when the
-    first attempt already succeeded.
+    style a PHP codebase is most likely to use. SQLite allows backticks too, and there a
+    backslash is an ordinary character: ``ESCAPE '\'`` is a whole string to it and an
+    unfinished one to MySQL. A later try costs nothing when an earlier one succeeded.
     """
     import sqlglot
 
-    for dialect in (None, "mysql"):
+    for dialect in (None, "mysql", "sqlite"):
         try:
             with _quiet_sqlglot():
                 statements = sqlglot.parse(sql, read=dialect)

@@ -276,11 +276,26 @@ def test_unescape(written: str, meant: str) -> None:
         "/* orders_list */ SELECT id FROM orders WHERE id = 1",
         "\n-- the active ones\nSELECT id FROM orders WHERE id = 1\n",
         "/*+ hint */ /* two */ update orders set paid = 1 where id = 1",
+        "# orders_list\nSELECT id FROM orders WHERE id = 1",
     ],
 )
 def test_a_statement_behind_a_comment_is_read(tmp_path: Path, sql: str) -> None:
     result = analyze(tmp_path, "python", "a.py", f'cur.execute("""{sql}""")\n')
     assert tables(result) == {"orders"}
+
+
+@pytest.mark.parametrize("name", ["orders", "`orders`"])
+def test_a_backslash_named_as_the_escape_character_is_read(tmp_path: Path, name: str) -> None:
+    """MySQL takes the backslash in ``ESCAPE '\\'`` for the start of an escape. SQLite does
+    not, and allows backticks as well, so a statement written for it needs its own try."""
+    result = analyze(
+        tmp_path,
+        "php",
+        "a.php",
+        f"<?php\n$db->query(\"SELECT id FROM {name} WHERE b LIKE ? ESCAPE '\\\\' LIMIT 1\");\n",
+    )
+    assert tables(result) == {"orders"}
+    assert codes(result) == set()
 
 
 def test_a_commented_out_statement_is_not_read(tmp_path: Path) -> None:
