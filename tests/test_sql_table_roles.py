@@ -33,6 +33,7 @@ def roles(sql: str) -> tuple[set[str], set[str]]:
         "DROP INDEX by_name ON customers",
         "CREATE INDEX by_name ON customers (name)",
         "DROP TRIGGER by_name ON customers",
+        "CREATE TRIGGER by_name AFTER INSERT ON customers FOR EACH ROW EXECUTE FUNCTION f()",
     ],
 )
 def test_an_index_or_a_constraint_is_not_a_table(sql: str) -> None:
@@ -53,10 +54,43 @@ def test_an_index_or_a_constraint_is_not_a_table(sql: str) -> None:
         "DROP FUNCTION order_total",
         "DROP PROCEDURE close_month",
         "DROP TRIGGER on_order",
+        "COMMENT ON SCHEMA shop IS 'x'",
+        "COMMENT ON INDEX by_name IS 'x'",
+        "COMMENT ON SEQUENCE order_numbers IS 'x'",
+        "COMMENT ON FUNCTION order_total IS 'x'",
+        "COMMENT ON FUNCTION order_total(int) IS 'x'",
+        "COMMENT ON DATABASE shop IS 'x'",
+        "GRANT USAGE ON SCHEMA shop TO app",
+        "GRANT USAGE ON SEQUENCE order_numbers TO app",
+        "GRANT EXECUTE ON FUNCTION order_total TO app",
+        "REVOKE ALL ON SCHEMA shop FROM app",
+        "REVOKE CONNECT ON DATABASE shop FROM app",
     ],
 )
 def test_a_statement_about_something_else_names_no_table(sql: str) -> None:
     assert roles(sql) == (set(), set())
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "COMMENT ON TABLE orders IS 'x'",
+        "COMMENT ON VIEW orders IS 'x'",
+        "COMMENT ON MATERIALIZED VIEW orders IS 'x'",
+        "GRANT SELECT ON orders TO app",
+        "GRANT SELECT ON TABLE orders TO app",
+        "REVOKE SELECT ON orders FROM app",
+    ],
+)
+def test_a_comment_or_a_permission_on_a_table_still_names_it(sql: str) -> None:
+    assert roles(sql) == ({"orders"}, set())
+
+
+def test_the_table_a_constraint_trigger_refers_to_is_read() -> None:
+    assert roles(
+        "CREATE CONSTRAINT TRIGGER t AFTER INSERT ON order_items FROM orders "
+        "FOR EACH ROW EXECUTE FUNCTION f()"
+    ) == ({"orders"}, {"order_items"})
 
 
 @pytest.mark.parametrize(

@@ -236,9 +236,16 @@ def _not_tables(statement, exp) -> set[int]:
         if isinstance(table, exp.Table):
             found.add(id(table))
 
-    for node in statement.find_all(exp.Use, exp.Create, exp.Alter, exp.Drop):
+    for node in statement.find_all(
+        exp.Use, exp.Create, exp.Alter, exp.Drop, exp.Comment, exp.Grant, exp.Revoke
+    ):
         if isinstance(node, exp.Use):
             drop(node.this)
+        elif isinstance(node, exp.Comment | exp.Grant | exp.Revoke):
+            # GRANT ... ON orders has no kind, and means a table.
+            if not _names_tables(node):
+                for key in ("this", "securable"):
+                    found.update(id(table) for table in _tables_under(node.args.get(key), exp))
         elif isinstance(node, exp.Create):
             if not _names_tables(node) and not isinstance(node.this, exp.Index):
                 drop(_created_object(node, exp))
@@ -296,6 +303,10 @@ def _write_targets(statement, exp) -> set[int]:
 
     if isinstance(statement, exp.Create):
         targets.add(id(_created_object(statement, exp)))
+        # CREATE TRIGGER ... ON orders changes what a write to orders does.
+        targets.update(
+            id(trigger.args.get("table")) for trigger in statement.find_all(exp.TriggerProperties)
+        )
     elif isinstance(statement, exp.Alter):
         targets.add(id(statement.this))
         targets.update(id(rename.this) for rename in statement.find_all(exp.AlterRename))

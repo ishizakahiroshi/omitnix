@@ -153,9 +153,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   column list could read as touching no table.
 - The name of an index, a constraint, a trigger, a sequence, a function or a
   database is no longer listed as a table (`ALTER TABLE customers DROP INDEX
-  by_name`, `DROP INDEX by_name`, `CREATE DATABASE shop`, `USE shop`). An
-  index or a trigger taken away with `ON customers` is a write to
-  `customers`, as creating it already was.
+  by_name`, `DROP INDEX by_name`, `CREATE DATABASE shop`, `USE shop`,
+  `COMMENT ON SCHEMA shop`, `GRANT USAGE ON SEQUENCE order_numbers`). An
+  index taken away with `ON customers` is a write to `customers`, as creating
+  it already was, and so is a trigger created or taken away; `CREATE TRIGGER`
+  used to read it.
 - `CREATE TABLE` no longer lists the tables its foreign keys point at, or its
   `LIKE` source, as written. They are read, as they already were in
   `ALTER TABLE ... REFERENCES`. `MERGE INTO`, `COPY ... FROM`, the new name in
