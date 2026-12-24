@@ -131,7 +131,14 @@ _NOT_A_DESCRIPTION = re.compile(
         | go:\w+                   # go:build, go:generate
         | \+build\b                # the older Go build constraint
         | nolint\b
-        | \w+:\s*\S+$              # eslint-disable-next-line: ...
+        # A label and one word: phpcs:disable, pylint: disable=..., Version: 1.2. Not
+        # when the label says that a description follows, and not when the "word" is
+        # outside ASCII: Japanese puts no spaces in a sentence, so a whole description
+        # looks like one word.
+        | (?!(?i:summary|description|overview|purpose|feature|module|title|name|page|screen):)
+          [A-Za-z0-9_]+:\s*[!-~]+$
+        # Who and when, in either language, whatever the value is written in.
+        | (?i:authors?|creator|todo|fixme|作成者|作成日|更新者|更新日|作者|著者):\s*\S+$
         # Whole words only, and only words that never open a sentence about a file.
         # 'type' and 'global' were here for /* global x */ and dropped again: they
         # discarded the summary of every file whose docstring opened with "Type stubs

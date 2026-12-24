@@ -202,6 +202,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   line that describes the file is. The other adapters already did this. A
   new PHP file whose header holds nothing else is now refused by `--gate`
   with "no summary".
+- A label followed by a description without spaces, as in Japanese
+  (`概要: 注文一覧を出力する`), or a label that announces a description
+  (`Module: orders`, `Summary: orders`) is taken for the summary, in every
+  language. Such a line was skipped as if it were a linter directive, so more
+  files may now have a summary.
 - `--check --files ...` is a usage error (exit 2) that says so. It compared
   the named files with the whole index, so a current index was reported out of
   date with every other file "removed".
