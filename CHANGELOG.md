@@ -185,6 +185,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   so in a linked worktree `--gate --root sub` took every file under `sub` for
   a new one, `--check --root sub` found no files, and `--workspace` read each
   repository's file list out of the one being committed.
+- `--print` no longer ends in a traceback where the output cannot show a
+  character of the record, which is the usual case for a pipe on Windows. The
+  character is written as a JSON escape. A path the output cannot show, such
+  as the one in `wrote ...`, is escaped as well; the run used to fail with
+  exit 1 after the document had been written.
 - `--files` now names, on standard error, each requested path that is not a
   file under the root, as `--gate` already did. It used to drop them
   silently and report `Coverage: 0/0 analyzed`. The exit code is unchanged.

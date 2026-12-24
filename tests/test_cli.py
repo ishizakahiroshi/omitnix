@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -299,6 +301,36 @@ def test_check_calls_an_index_of_the_wrong_shape_out_of_date(
     code, _, err = run(["--root", str(root), "--check"])
     assert code == EXIT_STALE
     assert "could not be read" in err
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "cp932", "ascii"])
+def test_print_stays_json_on_a_console_that_lacks_the_characters(
+    tmp_path: Path, with_test_adapters: None, encoding: str
+) -> None:
+    """Python writes to a pipe in the machine's code page on Windows. A summary with a
+    character outside it ended ``--print`` in a traceback with exit code 1."""
+    root = clean_repo(tmp_path)
+    summary = "Résumé \u2014 \u6ce8\u6587 \U0001f680"
+    write_repo(root, {"api/orders_list.flow": f"summary: {summary}\n"})
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding=encoding)
+    code = main(["--root", str(root), "--print", "api/orders_list.flow"], out=out)
+    out.flush()
+    assert code == EXIT_OK
+    assert json.loads(raw.getvalue().decode(encoding))["fields"]["summary"]["value"] == summary
+
+
+def test_a_path_the_console_cannot_show_does_not_end_the_run(tmp_path: Path) -> None:
+    """The document was written, and then the line naming it raised."""
+    root = write_repo(tmp_path / "\u6ce8\u6587", {"a.css": "/* Shop styles */\n"})
+    done = subprocess.run(
+        [sys.executable, "-m", "omitnix", "--root", str(root)],
+        cwd=Path(__file__).parent.parent,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        capture_output=True,
+    )
+    assert done.returncode == EXIT_OK, done.stderr.decode("utf-8", "replace")
+    assert b"wrote" in done.stdout
 
 
 def test_print_reports_one_file(tmp_path: Path, with_test_adapters: None) -> None:

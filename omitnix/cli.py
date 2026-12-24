@@ -32,6 +32,7 @@ size, and it must not be reported as the smaller, well-understood failure.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 from pathlib import Path
@@ -344,7 +345,14 @@ def _run_print(args: argparse.Namespace, out, err) -> int:
     in_scope = frozenset(discover_files(config))
 
     record = analyze_file(rel, adapter_set, config, schema_tables, in_scope)
-    print(json.dumps(record.to_json(), indent=2, ensure_ascii=False), file=out)
+    text = json.dumps(record.to_json(), indent=2, ensure_ascii=False)
+    try:
+        text.encode(getattr(out, "encoding", None) or "utf-8")
+    except UnicodeEncodeError:
+        # A pipe on Windows takes the machine's code page. The characters it lacks are
+        # written as JSON escapes, which read back to the same record.
+        text = json.dumps(record.to_json(), indent=2)
+    print(text, file=out)
     if record.status is Status.UNKNOWN and config.fail_on_unknown:
         return EXIT_UNKNOWN
     return EXIT_OK
@@ -659,7 +667,13 @@ def _describe_json_difference(stored: dict, fresh: dict) -> list[str]:
 
 
 def main(argv: list[str] | None = None, out=None, err=None) -> int:
-    out = out or sys.stdout
+    if out is None:
+        out = sys.stdout
+        if isinstance(out, io.TextIOWrapper):
+            # Python writes to a pipe in the machine's code page on Windows, and a path
+            # that page cannot show must not end a run whose work is done. The same
+            # treatment stderr already gets.
+            out.reconfigure(errors="backslashreplace")
     err = err or sys.stderr
     args = _build_parser().parse_args(argv)
 
