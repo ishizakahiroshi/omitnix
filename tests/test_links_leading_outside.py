@@ -75,6 +75,12 @@ def make_junction(link: Path, target: Path) -> None:
     _winapi.CreateJunction(str(target), str(link))
 
 
+def literal(path: str | Path) -> str:
+    """The form of a local path in which Windows takes every name as it is written."""
+    text = str(path)
+    return text if os.name != "nt" or text.startswith("\\\\") else "\\\\?\\" + text
+
+
 def commit(root: Path) -> Path:
     for command in (
         ["git", "init", "-q"],
@@ -183,7 +189,7 @@ class Watch:
         def call(path, *args, **kwargs):  # type: ignore[no-untyped-def]
             if isinstance(path, (str, os.PathLike)):
                 itself = up_to or kwargs.get("follow_symlinks") is False
-                self.stop(name, os.path.dirname(os.fspath(path)) if itself else path)
+                self.stop(name, path, up_to=itself)
             return function(path, *args, **kwargs)
 
         return call
@@ -194,18 +200,22 @@ class Watch:
 
         return call
 
-    def stop(self, name: str, path: str | os.PathLike[str]) -> None:
-        if self.leaves(name, path):
+    def stop(self, name: str, path: str | os.PathLike[str], *, up_to: bool = False) -> None:
+        if self.leaves(name, path, up_to=up_to):
             raise FileNotFoundError(errno.ENOENT, "turned away by the test", os.fspath(path))
 
-    def leaves(self, name: str, path: str | os.PathLike[str]) -> bool:
-        if not self._reaches(os.fspath(path)):
+    def leaves(self, name: str, path: str | os.PathLike[str], *, up_to: bool = False) -> bool:
+        if not self._reaches(os.fspath(path), up_to):
             return False
         self.touched.append(f"{name}({os.fspath(path)})")
         return True
 
-    def _reaches(self, path: str) -> bool:
-        text = os.path.abspath(path)
+    def _reaches(self, path: str, up_to: bool) -> bool:
+        # What Windows makes of the path it is given; from here on names are literal, as
+        # they already are in the long form.
+        text = path if path.startswith("\\\\?\\") else os.path.abspath(path)
+        if up_to:
+            text = os.path.dirname(text)
         for _ in range(200):
             if self.marker in text.replace("\\", "/"):
                 return True
@@ -214,11 +224,12 @@ class Watch:
             for position, part in enumerate(parts[1:], start=2):
                 current = os.path.join(current, part)
                 try:
-                    info = self._lstat(current)
+                    info = self._lstat(literal(current))
                 except (OSError, ValueError):
                     return False
                 if stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == _JUNCTION:
-                    target = os.path.join(os.path.dirname(current), self._readlink(current))
+                    pointed_at = self._readlink(literal(current))
+                    target = os.path.join(os.path.dirname(current), pointed_at)
                     text = os.path.normpath(os.path.join(target, *parts[position:]))
                     break
             else:
@@ -420,6 +431,53 @@ def test_a_link_leaving_by_way_of_a_name_that_is_not_there_is_not_followed(
 
 
 @on_windows
+@pytest.mark.parametrize("hop", ["hop.", "hop ", "nul", "/".join(["d" * 60] * 5) + "/hop"])
+def test_a_link_by_way_of_a_name_windows_programs_cannot_write_is_not_followed(
+    tmp_path: Path, with_test_adapters: None, monkeypatch: pytest.MonkeyPatch, hop: str
+) -> None:
+    """Windows takes the text of a link as it is written, at any length. In a path given to
+    a call it drops the dot or space at the end of a name, and stops at 260 characters. So
+    asking about ``hop.`` by its path answers for another name than the link leads to."""
+    root = _inside_repo(tmp_path)
+    away = literal(root / hop)
+    os.makedirs(os.path.dirname(away), exist_ok=True)
+    os.symlink(SHARE.replace("/", os.sep), away, target_is_directory=True)
+    make_link(root / "api" / "leaves.flow", f"../{hop}/x.flow")
+    make_link(root / ".git", f"{hop}/repo.git")
+    config = load_config(root)
+    adapters = build_adapter_set(config.adapters)
+    watch = Watch(monkeypatch, HOST)
+    assert not (root / "api" / "leaves.flow").is_file()
+    assert len(watch.touched) == 1  # the control: the system does get there
+    watch.touched.clear()
+
+    def no_git(command, *args, **kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError(f"started {command}")
+
+    monkeypatch.setattr(subprocess, "run", no_git)
+    for rel in ("api/leaves.flow", f"{hop}/x.flow", f"{hop}./x.flow"):
+        assert analyze_file(rel, adapters, config).status is Status.UNKNOWN
+        assert cli("--root", str(root), "--print", rel)[0] == EXIT_ERROR
+    assert build_report(config).file("api/leaves.flow").reason == OUTSIDE
+    assert watch.touched == []
+
+
+@on_windows
+def test_a_link_to_a_long_path_inside_the_repository_is_still_read(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    root = _inside_repo(tmp_path)
+    folder = "/".join(["d" * 60] * 5)
+    os.makedirs(literal(root / folder))
+    shutil.copy(root / "tools" / "x.flow", literal(root / folder / "x.flow"))
+    make_link(root / "api" / "alias.flow", f"../{folder}/x.flow", directory=False)
+
+    config = load_config(root)
+    assert (root / "api" / "alias.flow").is_file()
+    assert not config.links().leads_outside("api/alias.flow")
+
+
+@on_windows
 def test_a_junction_leaving_the_repository_is_not_entered(
     tmp_path: Path, with_test_adapters: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -467,6 +525,33 @@ def test_a_php_file_requiring_the_link_does_not_follow_it(
     assert record is not None
     details = [item.detail for item in record.unresolved]
     assert len(details) == 2
+    assert all(text.startswith("the required file is outside the repository") for text in details)
+
+
+@on_windows
+@needs_git
+def test_a_php_file_cannot_reach_the_link_by_spelling_it_another_way(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows drops a dot or a space at the end of a name in a path it is given."""
+    pytest.importorskip("tree_sitter_php")
+    pytest.importorskip("sqlglot")
+    spellings = ("HOP", "hop.", "hop ", "hop..", "hop. ", "hop./y/..", "hop::$INDEX_ALLOCATION")
+    spellings += ("lib./hop", "lib /hop.", ".../hop")
+    lines = [f"require __DIR__ . '/../{name}/db.php';\n" for name in spellings]
+    root = write_repo(tmp_path / "repo", {"api/list.php": "<?php\n" + "".join(lines)})
+    make_link(root / "hop", SHARE)
+    make_link(root / "lib" / "hop", SHARE)
+    commit(root)
+    config = load_config(root)
+    build_adapter_set(config.adapters)
+    watch = Watch(monkeypatch, HOST)
+
+    record = build_report(config).file("api/list.php")
+    assert watch.touched == []
+    assert record is not None
+    details = [item.detail for item in record.unresolved]
+    assert len(details) == len(spellings)
     assert all(text.startswith("the required file is outside the repository") for text in details)
 
 
@@ -768,6 +853,22 @@ def test_links_that_go_round_in_a_circle_do_not_count_as_leading_outside(
     assert not paths & {"api/one.flow", "api/two.flow"}
     record = build_report(config, tracked_only=False).file("api/one.flow")
     assert record is not None and "outside" not in (record.reason or "")
+
+
+def test_a_link_leaving_by_way_of_a_circle_is_not_followed(
+    tmp_path: Path, with_test_adapters: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _inside_repo(tmp_path)
+    make_link(root / "circle", "circle")
+    make_link(root / "hop", SHARE)
+    make_link(root / "api" / "leaves.flow", "../circle/../hop/x.flow")
+    config = load_config(root)
+    assert config.links().leads_outside("api/leaves.flow")
+    watch = Watch(monkeypatch, HOST)
+
+    record = build_report(config, tracked_only=False).file("api/leaves.flow")
+    assert record is not None and record.reason == OUTSIDE
+    assert watch.touched == []
 
 
 def test_a_long_way_round_to_a_share_is_still_seen(

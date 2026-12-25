@@ -37,10 +37,6 @@ class LeadsOutside(Exception):
         self.network = network
 
 
-class _Circle(LeadsOutside):
-    """Links that lead back to themselves. No file, but nothing outside either."""
-
-
 def _is_link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == _JUNCTION
 
@@ -51,6 +47,34 @@ def entry_is_link(entry: os.DirEntry[str]) -> bool:
     return entry.is_symlink() or (
         os.name == "nt" and _is_link(entry.stat(follow_symlinks=False))
     )
+
+
+def _literal(path: str) -> str:
+    """``path`` in the form in which Windows takes every name as it is written.
+
+    The text of a link is taken that way. A path handed to a call is not: ``nul`` is a
+    device there, and past 260 characters there is nothing. In the ordinary form the
+    question would be about another name than the one a link leads to.
+    """
+    if os.name != "nt" or path.startswith("\\\\?\\"):
+        return path
+    path = path.replace("/", "\\")
+    return "\\\\?\\UNC\\" + path[2:] if path.startswith("\\\\") else "\\\\?\\" + path
+
+
+def _has_an_ending(name: str) -> bool:
+    """Whether Windows drops the end of ``name`` in a path it is given: dots and spaces."""
+    return os.name == "nt" and name[-1] in ". "
+
+
+def _without_ending(folder: str, name: str) -> str:
+    """What such a name comes to. Where something does have it, with all or part of the
+    ending, a link leads there and a call elsewhere, and neither is vouched for."""
+    while name and _has_an_ending(name):
+        if os.path.lexists(_literal(folder + name)):
+            raise LeadsOutside(network=True)
+        name = name[:-1]
+    return name
 
 
 def _target(link: str) -> tuple[PurePath, bool]:
@@ -117,8 +141,12 @@ def locate(root: Path, names: Iterable[str], known_as: tuple[Path, ...] = ()) ->
             above -= 1
             continue
 
+        if _has_an_ending(name):
+            name = _without_ending(base + "".join(f"{folder}{os.sep}" for folder in here), name)
+            if not name:
+                continue
         here.append(name)
-        current = base + os.sep.join(here)
+        current = _literal(base + os.sep.join(here))
         try:
             if not _is_link(os.lstat(current)):
                 continue
@@ -129,7 +157,8 @@ def locate(root: Path, names: Iterable[str], known_as: tuple[Path, ...] = ()) ->
             missing = True
             continue
         if current in following:
-            raise _Circle
+            missing = True  # a circle: no file either, and ``resolve`` goes on past it too
+            continue
         links += 1
         if links > _MAX_LINKS:
             raise LeadsOutside
@@ -207,8 +236,6 @@ class LinkCheck:
     def _leads_outside(self, names: Iterable[str]) -> bool:
         try:
             locate(self.root, names, self.known_as)
-        except _Circle:
-            return False
         except LeadsOutside:
             return True
         return False
@@ -227,8 +254,10 @@ class LinkCheck:
         return self._is_plain_name(rel)
 
     def _is_plain_name(self, rel: str) -> bool:
+        if _has_an_ending(rel):
+            return False  # not as plain as that; locate() looks into it
         try:
-            return not _is_link(os.lstat(self._base + rel))
+            return not _is_link(os.lstat(_literal(self._base + rel)))
         except (OSError, ValueError):
             return True  # nothing there, so nothing to follow
 
