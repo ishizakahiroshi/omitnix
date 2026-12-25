@@ -43,6 +43,7 @@ from .config import Config, load_config
 from .errors import OmitnixError
 from .gate import new_files, run_gate
 from .globs import normalize
+from .links import LinkCheck
 from .model import Status
 from .output import write_document
 from .registry import build_adapter_set
@@ -333,6 +334,8 @@ def _run_print(args: argparse.Namespace, out, err) -> int:
     candidate = Path(args.print_path)
     absolute = candidate if candidate.is_absolute() else config.root / candidate
     try:
+        if config.links().path_leads_outside(absolute):
+            raise ValueError("leads outside")
         rel = normalize(str(absolute.resolve().relative_to(config.root)))
     except ValueError:
         print(f"omitnix: {args.print_path} is outside {config.root}", file=err)
@@ -474,7 +477,16 @@ def _run_workspace(args: argparse.Namespace, out, err) -> int:
     if args.status:
         return _run_workspace_status(args, root, exclude_repos, out, err)
 
-    out_dir = (args.out or Path.cwd() / WORKSPACE_OUTPUT_DIR).resolve()
+    out_dir = args.out or Path.cwd() / WORKSPACE_OUTPUT_DIR
+    if args.out is None and LinkCheck(root.resolve()).path_leads_outside(out_dir):
+        # Started inside the workspace, where this name is the workspace's to fill.
+        print(
+            f"omitnix: {out_dir} leads outside {root}, so nothing is written there. "
+            "Name the directory to write to with --out.",
+            file=err,
+        )
+        return EXIT_ERROR
+    out_dir = out_dir.resolve()
     jobs = args.jobs if args.jobs is not None else default_jobs()
     if jobs < 1:
         print("omitnix: --jobs must be at least 1", file=err)
@@ -597,7 +609,9 @@ def _run_check(report, config, out, err, *, partial: bool = False) -> int:
     advice = "regenerate with: omitnix"
 
     json_path = config.json_path
-    if not json_path.is_file():
+    if config.links().path_leads_outside(json_path):
+        differences.append(f"{json_path} leads outside the repository, so it was not read")
+    elif not json_path.is_file():
         differences.append(f"{json_path} does not exist")
     else:
         try:
@@ -792,7 +806,9 @@ def main(argv: list[str] | None = None, out=None, err=None) -> int:
         )
     else:
         try:
-            write_document(config.json_path, render_json(report), root=config.root)
+            write_document(
+                config.json_path, render_json(report), root=config.root, known_as=config.known_as
+            )
         except OmitnixError as exc:
             print(f"omitnix: {exc}", file=err)
             return EXIT_ERROR

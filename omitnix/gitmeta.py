@@ -17,6 +17,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from .links import LeadsOutside, locate
+
 __all__ = [
     "commit_of",
     "working_tree_is_dirty",
@@ -72,6 +74,24 @@ _STAY_OUT_OF_SUBMODULES = ("--ignore-submodules=dirty",)
 
 #: The configuration keys of a content filter that name a command.
 _FILTER_COMMANDS = ("clean", "smudge", "process")
+
+
+def _git_is_on_another_host(root: Path) -> bool:
+    """Whether the ``.git`` that git would use for ``root`` is a link to a network share.
+
+    git follows it, and that is a connection the scanned repository chose. A ``.git`` kept
+    somewhere else on this machine is an ordinary arrangement and stays git's to follow.
+    """
+    resolved = root.resolve()
+    for folder in (resolved, *resolved.parents):
+        if os.path.lexists(folder / ".git"):
+            try:
+                # From the top of the disk, so that a link by way of another one counts.
+                locate(Path(folder.anchor), (*folder.parts[1:], ".git"))
+            except LeadsOutside as exc:
+                return exc.network
+            return False
+    return False
 
 
 def _repository_on_disk(root: Path) -> tuple[str, str] | None:
@@ -135,7 +155,9 @@ def _environment(root: Path) -> dict[str, str]:
 
 
 def _run(root: Path, args: tuple[str, ...], *, timeout: int, text: bool):  # type: ignore[no-untyped-def]
-    """``git`` with :data:`_SAFE_OPTIONS`, or None when it could not be started."""
+    """``git`` with :data:`_SAFE_OPTIONS`, or None when it could not or must not be started."""
+    if _git_is_on_another_host(root):
+        return None
     options: dict[str, object] = {"encoding": "utf-8", "errors": "surrogateescape"} if text else {}
     try:
         return subprocess.run(

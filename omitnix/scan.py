@@ -9,12 +9,14 @@ silently drop -- it becomes an ``unknown`` record later instead.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
 from .gitmeta import tracked_files
 from .globs import directory_is_pruned, glob_match, is_excluded, matches_any, normalize
+from .links import LinkCheck, entry_is_link
 
 __all__ = [
     "effective_exclude",
@@ -38,6 +40,38 @@ def effective_exclude(config: Config) -> tuple[str, ...]:
 
 def _is_included(config: Config, exclude: tuple[str, ...], rel: str) -> bool:
     return matches_any(config.include, rel) and not is_excluded(exclude, rel)
+
+
+def _walk(root: Path, links: LinkCheck) -> Iterator[tuple[str, list[str], list[str], list[str]]]:
+    """``os.walk`` from the top down, with the links that lead outside set apart.
+
+    ``os.walk`` asks of every entry whether it is a directory, and for a link that question
+    goes to wherever the link points. Here a link that leads outside is not asked.
+    """
+    stack = [str(root)]
+    while stack:
+        folder = stack.pop()
+        dirs: list[str] = []
+        files: list[str] = []
+        outside: list[str] = []
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if entry_is_link(entry) and links.path_leads_outside(Path(entry.path)):
+                        outside.append(entry.name)
+                        continue
+                    try:
+                        is_dir = entry.is_dir()
+                    except OSError:
+                        is_dir = False
+                    (dirs if is_dir else files).append(entry.name)
+        except OSError:
+            continue
+        yield folder, dirs, files, outside
+        for name in reversed(dirs):
+            path = os.path.join(folder, name)
+            if not os.path.islink(path):
+                stack.append(path)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +102,7 @@ def discover_with_stats(config: Config) -> Discovery:
     excluded_files = 0
     pruned_directories = 0
 
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames, outside in _walk(root, config.links()):
         rel_dir = normalize(str(Path(dirpath).relative_to(root)))
         rel_dir = "" if rel_dir == "." else rel_dir
         kept_dirs: list[str] = []
@@ -85,6 +119,16 @@ def discover_with_stats(config: Config) -> Discovery:
                 found.append(rel)
             else:
                 excluded_files += 1
+        for name in outside:
+            # Whether it stands for a file or a folder cannot be asked, so an exclusion of
+            # everything under a folder (``shared/**``) covers the link ``shared`` too.
+            rel = f"{rel_dir}/{name}" if rel_dir else name
+            if not _is_included(config, exclude, rel):
+                excluded_files += 1
+            elif directory_is_pruned(exclude, rel):
+                pruned_directories += 1
+            else:
+                found.append(rel)
 
     return Discovery(
         files=sorted(found),
@@ -143,6 +187,7 @@ def discover_repository_files(config: Config, *, tracked_only: bool = True) -> R
     if tracked_only:
         listed = tracked_files(config.root)
         if listed is not None:
+            links = config.links()
             kept: list[str] = []
             excluded = 0
             absent = 0
@@ -150,6 +195,15 @@ def discover_repository_files(config: Config, *, tracked_only: bool = True) -> R
                 rel = normalize(raw)
                 if not _is_included(config, exclude, rel):
                     excluded += 1
+                    continue
+                if links.leads_outside(rel):
+                    # On the record with the reason it is not read (omitnix.analyze),
+                    # whatever is or is not at the other end of it on this machine. The
+                    # same exclusions cover it as in a walk.
+                    if directory_is_pruned(exclude, rel):
+                        excluded += 1
+                    else:
+                        kept.append(rel)
                     continue
                 if not (config.root / rel).is_file():
                     absent += 1
@@ -204,6 +258,7 @@ def select_files(config: Config, requested: list[str]) -> SelectionResult:
     dropped quietly, and a path outside the repository is an error the caller surfaces.
     """
     exclude = effective_exclude(config)
+    links = config.links()
     kept: list[str] = []
     missing: list[str] = []
     skipped = 0
@@ -211,6 +266,9 @@ def select_files(config: Config, requested: list[str]) -> SelectionResult:
     for raw in requested:
         candidate = Path(raw)
         absolute = candidate if candidate.is_absolute() else config.root / candidate
+        if links.path_leads_outside(absolute):
+            missing.append(raw)
+            continue
         try:
             rel = normalize(str(absolute.resolve().relative_to(config.root)))
         except ValueError:

@@ -234,6 +234,24 @@ the [new-file gate](#the-new-file-gate), which asks git a different question —
 in the working tree" — and does not use this discovery path at all, which is also why the
 gate keeps seeing an untracked file that a full run no longer does.
 
+### Links that lead out of the repository
+
+A repository decides where its links point, and following one is already an act: on Windows,
+asking whether a link to `\\host\share\x` is a file contacts that host and offers it your
+credentials. So `omitnix` reads every symbolic link and junction as text first, and one that
+leads out of the scanned repository is never followed. It is on the record by name, `unknown`
+or `unclaimed`, with the reason `path resolves outside the repository; not read` — also when
+it stands for a folder, or for nothing, because telling those apart would mean following it.
+To leave it out, exclude it: `shared` or `shared/**` both cover a link called `shared`.
+
+A `.omitnix.yaml` that leads outside is a configuration error rather than ignored, since its
+exclusions would be lost with it; copy it in, or name it with `--config`. Links that stay
+inside the repository are followed as usual, and `--root` may itself be a link or lie on a
+share: that is your choice, not the repository's.
+
+A `.git` kept elsewhere on this machine works as usual; where it is a link to another host,
+git is not started and the working tree is walked instead.
+
 ### Exit codes
 
 | code | meaning |

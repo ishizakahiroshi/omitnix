@@ -46,6 +46,7 @@ from .config import DEFAULT_OUTPUT_DIR, Config, load_config
 from .errors import OmitnixError
 from .gitmeta import last_commit_date_for, main_worktree_of
 from .globs import glob_match, normalize
+from .links import LinkCheck, entry_is_link, other_names
 from .model import Coverage, FileRecord, Report, Status
 from .output import write_document
 from .registry import AdapterSet, build_adapter_set
@@ -318,7 +319,8 @@ def discover_repositories(
     Directories that cannot be listed are returned too. A survey that silently skips what
     it could not open reports a smaller world as if it were the whole one.
     """
-    root = root.resolve()
+    given, root = root, root.resolve()
+    links = LinkCheck(root, other_names(given, root))
     found: list[str] = []
     unreadable: list[str] = []
     stack: list[Path] = [root]
@@ -344,7 +346,13 @@ def discover_repositories(
                 continue
             child = Path(entry.path)
             rel = normalize(str(child.relative_to(root)))
-            if (child / ".git").exists():
+            if entry_is_link(entry) and links.path_leads_outside(child):
+                # A junction, which the question above does not tell from a folder.
+                unreadable.append(f"{rel}: leads outside the workspace; not followed")
+                continue
+            # A ``.git`` that is a link leading outside marks a repository all the same,
+            # and is not asked what it leads to.
+            if links.path_leads_outside(child / ".git") or (child / ".git").exists():
                 found.append(rel)
             else:
                 stack.append(child)
@@ -498,7 +506,10 @@ def _analyze_chunk(
     config, schema_tables, paths, search_path, in_scope = job
     _use_adapter_search_path(search_path)
     adapter_set = _adapter_set_for(config.adapters)
-    return [analyze_file(rel, adapter_set, config, schema_tables, in_scope) for rel in paths]
+    links = config.links()
+    return [
+        analyze_file(rel, adapter_set, config, schema_tables, in_scope, links) for rel in paths
+    ]
 
 
 def _chunks(paths: list[str], jobs: int) -> list[tuple[str, ...]]:
@@ -559,10 +570,14 @@ def repository_config(
 
 
 def _write_documents(
-    report: Report, target_dir: Path, *, root: Path | None = None
+    report: Report,
+    target_dir: Path,
+    *,
+    root: Path | None = None,
+    known_as: tuple[Path, ...] = (),
 ) -> tuple[Path, ...]:
     json_path = target_dir / "index.json"
-    write_document(json_path, render_json(report), root=root)
+    write_document(json_path, render_json(report), root=root, known_as=known_as)
     return (json_path,)
 
 
@@ -628,8 +643,9 @@ def run_repository(
 
         if executor is None or len(discovery.files) < 2:
             adapter_set = _adapter_set_for(config.adapters)
+            links = config.links()
             records = [
-                analyze_file(rel, adapter_set, config, schema_tables, in_scope)
+                analyze_file(rel, adapter_set, config, schema_tables, in_scope, links)
                 for rel in discovery.files
             ]
         else:
@@ -668,10 +684,13 @@ def run_repository(
         try:
             if write_per_repo:
                 documents = _write_documents(
-                    report, config.root / config.output_dir, root=config.root
+                    report,
+                    config.root / config.output_dir,
+                    root=config.root,
+                    known_as=config.known_as,
                 )
             elif out_dir is not None:
-                documents = _write_documents(report, out_dir / "repos" / repo)
+                documents = _write_documents(report, out_dir / "repos" / repo, root=out_dir)
         except OmitnixError as exc:
             return RepositoryRun(
                 **common, ok=False, error=str(exc), seconds=time.perf_counter() - started
@@ -864,7 +883,7 @@ def render_workspace_json(result: WorkspaceResult) -> str:
 
 def write_workspace_documents(result: WorkspaceResult, out_dir: Path) -> tuple[Path, ...]:
     json_path = out_dir / "workspace.json"
-    write_document(json_path, render_workspace_json(result))
+    write_document(json_path, render_workspace_json(result), root=out_dir)
     return (json_path,)
 
 
@@ -985,8 +1004,11 @@ def _pointer_needle(index_rel: str) -> str:
 
 def _pointer_files(repo_root: Path, needle: str = _POINTER_NEEDLE) -> tuple[str, ...]:
     found: list[str] = []
+    links = LinkCheck(repo_root.resolve())
     for name in _POINTER_FILES:
         path = repo_root / name
+        if links.leads_outside(name):
+            continue
         try:
             if path.is_file() and needle in path.read_text(
                 encoding="utf-8", errors="replace"
@@ -1051,6 +1073,15 @@ def survey_repository(
         pointers = _pointer_files(repo_root, _pointer_needle(index_rel))
 
     json_path = config.json_path
+    if config.links().path_leads_outside(json_path):
+        return DeploymentStatus(
+            repo=repo,
+            root=repo_root,
+            state="unreadable",
+            pointed_at_by=pointers,
+            main_worktree=main_tree,
+            detail=f"{json_path} leads outside the repository, so it was not read",
+        )
     if not json_path.is_file():
         return DeploymentStatus(
             repo=repo,
