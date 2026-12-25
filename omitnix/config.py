@@ -17,6 +17,7 @@ from typing import Any
 import yaml
 
 from .errors import ConfigError
+from .links import LinkCheck, other_names
 from .model import CONFIGURED_BY, GATE_REQUIRED_CAPABILITIES, Capability
 
 CONFIG_FILENAMES = (".omitnix.yaml", ".omitnix.yml")
@@ -107,6 +108,13 @@ class Config:
     #: ``exclude`` because a caller that layers further defaults on top (a workspace run)
     #: has to be able to tell "did not say" from "said no".
     exclude_defaults_kept: bool = True
+    #: What the scanning person calls ``root``, where that is not its resolved name. An
+    #: absolute link inside the repository may be written with it.
+    known_as: tuple[Path, ...] = ()
+
+    def links(self) -> LinkCheck:
+        """What says whether a path leads out of the repository. New for each run."""
+        return LinkCheck(self.root, self.known_as)
 
     @property
     def json_path(self) -> Path:
@@ -225,9 +233,15 @@ def _is_inside_relative(value: str) -> bool:
     )
 
 
-def find_config_file(root: Path) -> Path | None:
+def find_config_file(root: Path, links: LinkCheck) -> Path | None:
     for name in CONFIG_FILENAMES:
         candidate = root / name
+        if links.leads_outside(name):
+            # Not passed over: a run without it would quietly drop its exclusions.
+            raise ConfigError(
+                f"{candidate} leads outside the repository, so it was not read. "
+                "Copy the file into the repository, or name it with --config."
+            )
         if candidate.is_file():
             return candidate
     return None
@@ -240,18 +254,19 @@ def load_config(root: Path, config_path: Path | None = None) -> Config:
     tree minus the default exclusions. That matters because the tool has to run across
     many repositories without one being placed in each of them first.
     """
-    root = root.resolve()
+    given, root = root, root.resolve()
     if not root.is_dir():
         # Refused before anything is read or written: indexing a mistyped path would
         # create it and report an empty repository as a clean run.
         raise ConfigError(f"no such directory: {root}")
+    known_as = other_names(given, root)
     if config_path is None:
-        config_path = find_config_file(root)
+        config_path = find_config_file(root, LinkCheck(root, known_as))
     elif not config_path.is_file():
         raise ConfigError(f"configuration file not found: {config_path}")
 
     if config_path is None:
-        return Config(root=root)
+        return Config(root=root, known_as=known_as)
 
     # The file belongs to the repository being scanned, so anything reading it can fail
     # with is a configuration error -- never an exception that ends a workspace run.
@@ -352,4 +367,5 @@ def load_config(root: Path, config_path: Path | None = None) -> Config:
         fail_on_unknown=fail_on_unknown,
         source_path=config_path,
         exclude_defaults_kept=keep_defaults,
+        known_as=known_as,
     )

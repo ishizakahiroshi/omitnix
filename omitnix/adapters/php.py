@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..links import LinkCheck
 from ..model import Capability
 from ..reasons import (  # noqa: F401 - the codes this adapter emits, importable from here
     DYNAMIC_SQL,
@@ -315,7 +316,7 @@ def _case_mismatch(spelled: str) -> str:
 
 
 def _include_target(
-    node: Any, unit: _Unit, root: Path, in_scope: frozenset[str] | None
+    node: Any, unit: _Unit, root: Path, in_scope: frozenset[str] | None, links: LinkCheck
 ) -> tuple[Path | None, str]:
     """Resolve a ``require``/``include`` argument. Returns (path, why not).
 
@@ -358,6 +359,10 @@ def _include_target(
     spelled = _spelled_relative(candidate, root)
     if spelled is not None and in_scope is not None and _differs_only_in_case(spelled, in_scope):
         return None, _case_mismatch(spelled)
+
+    # The same for a link of the repository on the way there: read as text, not followed.
+    if links.path_leads_outside(candidate):
+        return None, f"the required file is outside the repository: {_preview(text_of(node))}"
 
     try:
         resolved = candidate.resolve()
@@ -476,11 +481,12 @@ class PhpAdapter(Adapter):
         table columns are empty, and an empty column is read as "touches no table".
         """
         root = _repository_root(request)
+        links = request.links or LinkCheck(root.resolve())
         called_by_this_file = unit.called_names(_everything)
         included: list[_Unit] = []
 
         for node in unit.parsed.get("include.path"):
-            target, why_not = _include_target(node, unit, root, request.in_scope)
+            target, why_not = _include_target(node, unit, root, request.in_scope, links)
             if target is None:
                 findings.note(INDIRECT_CALL_DEPTH, why_not)
                 continue

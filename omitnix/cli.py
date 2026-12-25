@@ -39,11 +39,12 @@ from pathlib import Path
 
 from . import __version__
 from .analyze import TOOL, analyze_file, build_report, sql_parser
-from .config import Config, load_config
+from .config import CONFIG_FILENAMES, Config, load_config, unconfigured_capabilities
 from .errors import OmitnixError
 from .gate import new_files, run_gate
 from .globs import normalize
-from .model import Status
+from .links import LinkCheck
+from .model import CONFIGURED_BY, Status
 from .output import write_document
 from .registry import build_adapter_set
 from .render import payload_for_check, render_json, stored_index_problem, to_payload
@@ -333,6 +334,8 @@ def _run_print(args: argparse.Namespace, out, err) -> int:
     candidate = Path(args.print_path)
     absolute = candidate if candidate.is_absolute() else config.root / candidate
     try:
+        if config.links().path_leads_outside(absolute):
+            raise ValueError("leads outside")
         rel = normalize(str(absolute.resolve().relative_to(config.root)))
     except ValueError:
         print(f"omitnix: {args.print_path} is outside {config.root}", file=err)
@@ -474,7 +477,16 @@ def _run_workspace(args: argparse.Namespace, out, err) -> int:
     if args.status:
         return _run_workspace_status(args, root, exclude_repos, out, err)
 
-    out_dir = (args.out or Path.cwd() / WORKSPACE_OUTPUT_DIR).resolve()
+    out_dir = args.out or Path.cwd() / WORKSPACE_OUTPUT_DIR
+    if args.out is None and LinkCheck(root.resolve()).path_leads_outside(out_dir):
+        # Started inside the workspace, where this name is the workspace's to fill.
+        print(
+            f"omitnix: {out_dir} leads outside {root}, so nothing is written there. "
+            "Name the directory to write to with --out.",
+            file=err,
+        )
+        return EXIT_ERROR
+    out_dir = out_dir.resolve()
     jobs = args.jobs if args.jobs is not None else default_jobs()
     if jobs < 1:
         print("omitnix: --jobs must be at least 1", file=err)
@@ -589,6 +601,26 @@ def _report_unclaimed(report, err) -> None:
     print(f"  {listed}", file=err)
 
 
+def _report_unconfigured(config: Config, err) -> None:
+    """Say which checks were not made at all, and what to write to have them made.
+
+    The index says so in every file record (``not_configured``), which somebody running
+    this for the first time has not opened yet.
+    """
+    unconfigured = unconfigured_capabilities(config)
+    names = [capability for capability in CONFIGURED_BY if capability in unconfigured]
+    if not names:
+        return
+    were, them = ("was", "it") if len(names) == 1 else ("were", "them")
+    source = config.source_path.name if config.source_path else CONFIG_FILENAMES[0]
+    print(
+        f"omitnix: {' and '.join(names)} {were} not looked for. List the names of your "
+        f"functions under {' and '.join(CONFIGURED_BY[name] for name in names)} in {source} "
+        f"to have {them} looked for.",
+        file=err,
+    )
+
+
 def _run_check(report, config, out, err, *, partial: bool = False) -> int:
     fresh_payload = payload_for_check(to_payload(report))
     differences: list[str] = []
@@ -597,7 +629,9 @@ def _run_check(report, config, out, err, *, partial: bool = False) -> int:
     advice = "regenerate with: omitnix"
 
     json_path = config.json_path
-    if not json_path.is_file():
+    if config.links().path_leads_outside(json_path):
+        differences.append(f"{json_path} leads outside the repository, so it was not read")
+    elif not json_path.is_file():
         differences.append(f"{json_path} does not exist")
     else:
         try:
@@ -792,7 +826,9 @@ def main(argv: list[str] | None = None, out=None, err=None) -> int:
         )
     else:
         try:
-            write_document(config.json_path, render_json(report), root=config.root)
+            write_document(
+                config.json_path, render_json(report), root=config.root, known_as=config.known_as
+            )
         except OmitnixError as exc:
             print(f"omitnix: {exc}", file=err)
             return EXIT_ERROR
@@ -803,6 +839,7 @@ def main(argv: list[str] | None = None, out=None, err=None) -> int:
         print(f"wrote {path}", file=out)
 
     _report_not_analyzed(report, config, err)
+    _report_unconfigured(config, err)
     if report.coverage.unknown and config.fail_on_unknown:
         return EXIT_UNKNOWN
 

@@ -1,2 +1,3 @@
 omitnix: 1 discovered file(s) have an adapter that could not read them. Each one is a defect in this tool or in the file itself.
   src/stray_open_bracket.html: tree-sitter reported a syntax error at line 7, column 13, so the file was not analyzed. Anything read from a partial parse would be a guess.
+omitnix: authentication and authorization were not looked for. List the names of your functions under authentication_functions and authorization_functions in .omitnix.yaml to have them looked for.

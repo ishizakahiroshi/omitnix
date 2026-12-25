@@ -31,6 +31,7 @@ from .config import Config, unconfigured_capabilities
 from .errors import AdapterContractError, CompletenessError
 from .gitmeta import commit_of, working_tree_is_dirty
 from .globs import is_excluded, matches_any, normalize
+from .links import LinkCheck
 from .model import (
     CAPABILITY_KINDS,
     CAPABILITY_ORDER,
@@ -79,7 +80,9 @@ def _real_root(root: str) -> str:
     return os.path.realpath(root)
 
 
-def _refusal(config: Config, rel: str, in_scope: frozenset[str] | None) -> str | None:
+def _refusal(
+    config: Config, rel: str, in_scope: frozenset[str] | None, links: LinkCheck
+) -> str | None:
     """Why ``rel`` must not be opened at all, or None when it may be read.
 
     Asked once, before anything opens the file -- the first-line probe included. A
@@ -91,7 +94,12 @@ def _refusal(config: Config, rel: str, in_scope: frozenset[str] | None) -> str |
 
     The reasons name no resolved path: what a link points at is not the repository's
     content, and the same source has to give the same document on every machine.
+
+    A link that leads outside is refused on the text of the link. Everything below follows
+    links, and following one to a network share is already a connection.
     """
+    if links.leads_outside(rel):
+        return "path resolves outside the repository; not read"
     absolute = config.root / rel
     root_real = _real_root(str(config.root))
     try:
@@ -198,13 +206,18 @@ def analyze_file(
     config: Config,
     schema_tables: frozenset[str] = frozenset(),
     in_scope: frozenset[str] | None = None,
+    links: LinkCheck | None = None,
 ) -> FileRecord:
-    """Analyze one file. Never raises for a file it cannot handle -- it reports it."""
+    """Analyze one file. Never raises for a file it cannot handle -- it reports it.
+
+    ``links`` is shared by the files of one run, so that each folder is looked at once.
+    """
+    links = links or config.links()
     adapter = adapter_set.for_path(rel)
     # Decided before anything opens the file, the first-line probe included. Only paths
     # this function would open are asked about: an unclaimed extension is never read.
     refusal = (
-        _refusal(config, rel, in_scope)
+        _refusal(config, rel, in_scope, links)
         if adapter is not None or extension_of(rel) == NO_EXTENSION
         else None
     )
@@ -269,6 +282,7 @@ def analyze_file(
         authorization_functions=config.authorization_functions,
         schema_tables=schema_tables,
         in_scope=in_scope,
+        links=links,
     )
     try:
         result = adapter.analyze(request)
@@ -465,8 +479,9 @@ def build_report(
         # run even though discovery does not see it yet.
         discovered = discover_repository_files(config, tracked_only=tracked_only).files
         in_scope = frozenset(discovered) | frozenset(selected)
+    links = config.links()
     records = [
-        analyze_file(rel, adapter_set, config, schema_tables, in_scope)
+        analyze_file(rel, adapter_set, config, schema_tables, in_scope, links)
         for rel in sorted(selected)
     ]
 
