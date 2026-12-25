@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "install": [
+    "pip install \"omitnix[all]\""
+  ],
+  "run": [
+    "omitnix"
+  ],
+  "steps": {
+    "ja": [
+      "Python 3.11 以降を用意し、1 行目を打つ。[all] を付けると、言語ごとの読み取りの部品まで入る。付けないと、PHP・Python・Go・Rust・TypeScript・JavaScript・HTML・SQL のファイルは「読めなかった」と報告される。",
+      "調べたいリポジトリのいちばん上のフォルダで omitnix を打つ。書き出すのは .omitnix/index.json の 1 つだけで、ソースは書き換えず、データベースにもつながない。コマンドが見つからないと出たら python -m omitnix と打つ。",
+      "画面の Coverage の行に、見つけたファイルのうち何件を読めたかが出る。読めるはずなのに読めなかったファイルは、名前と理由が 1 件ずつ出る。",
+      "開発の初期の版。個人の制作物で、サポートは無い。"
+    ],
+    "en": [
+      "Have Python 3.11 or newer, then run the first line. [all] includes the parser for each language; without it, PHP, Python, Go, Rust, TypeScript, JavaScript, HTML and SQL files are reported as files it could not read.",
+      "Run omitnix in the top folder of the repository you want to look at. It writes one file, .omitnix/index.json; it does not change your source and never connects to a database. If the command is not found, run python -m omitnix.",
+      "The Coverage line says how many of the discovered files were read. Each file it should have read but could not is listed by name with the reason.",
+      "This is an early version and a personal project; no support is provided."
+    ]
+  },
+  "guideUrl": null
+}
