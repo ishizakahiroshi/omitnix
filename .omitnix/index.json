@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "3963102a5eb60dd95c332a8a6894c59fbe6ff7ea",
+    "commit": "d1ebff433f939b09a9e3d887afb40d656db1d5e5",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "sql_parser": "sqlglot 30.18.0",
@@ -3036,6 +3036,22 @@
         {
           "code": "sql_unsupported",
           "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders VALIDATE CONSTRAINT belongs"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders NOCHECK CONSTRAINT ALL"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders SWITCH TO receipts"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders PARTITION BY HASH (id)"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: CREATE TEMP TABLE recent ON COMMIT DROP AS SELECT id FROM orders"
         }
       ]
     },
@@ -3467,8 +3483,8 @@
       "tests/test_sql_extraction_gaps.py",
       "tests/test_sql_table_roles.py"
     ],
-    "unresolved_count": 23,
+    "unresolved_count": 27,
     "unknown_count": 0,
-    "note": "23 statements in 8 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "27 statements in 8 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }

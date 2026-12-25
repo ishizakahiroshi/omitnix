@@ -57,6 +57,11 @@ def test_a_table_made_or_changed_by_a_program_is_a_write(
          {"payments_2026", "payments"}),
         ("ALTER TABLE [payments] WITH CHECK ADD CONSTRAINT c FOREIGN KEY (a) REFERENCES orders (a)",
          {"payments", "orders"}),
+        ("CREATE TABLE payments -- one row per payment\n(id INT)", {"payments"}),
+        ("CREATE TABLE payments /* one row per payment */ (id INT)", {"payments"}),
+        ("CREATE TEMPORARY TABLE payments ENGINE=MEMORY AS SELECT id FROM orders",
+         {"payments", "orders"}),
+        ("CREATE TABLE payments CLONE orders", {"payments", "orders"}),
         ("ALTER TABLE payments RENAME TO receipts", {"payments", "receipts"}),
         ("ALTER TABLE ONLY payments ADD CONSTRAINT p PRIMARY KEY (id)", {"payments"}),
         ("ALTER TABLE payments CHANGE note remark INT", {"payments"}),
@@ -80,10 +85,14 @@ def test_the_forms_a_program_writes(tmp_path, sql: str, expected: set[str]) -> N
         "CREATE VIRTUAL TABLE orders USING fts5 failed: disk full",
         "CREATE TABLE AS SELECT is not supported here",
         "DROP TABLE is not allowed in this mode",
+        "DROP TABLE CASCADE",
+        "DROP TABLE RESTRICT;",
         "DROP TABLE, CREATE TABLE and ALTER TABLE need the owner role",
         "ALTER TABLE statements add a column at a time",
         "ALTER TABLE cannot run inside a transaction",
         "ALTER TABLE ADD COLUMN is not supported here",
+        "ALTER TABLE ADD PARTITION is not supported here",
+        "ALTER TABLE ADD CHECK is not supported here",
         "DROP TABLE orders before running the import again",
         "Create table orders (one row per order)",
         "create table orders (id int)",
@@ -112,8 +121,22 @@ def test_a_table_name_chosen_at_run_time_is_reported(tmp_path) -> None:
         ("CREATE TABLE orders (id INT", SQL_UNREADABLE),
         ("CREATE VIRTUAL TABLE orders USING fts5(note)", SQL_UNSUPPORTED),
         ("ALTER TABLE orders VALIDATE CONSTRAINT belongs", SQL_UNSUPPORTED),
+        ("ALTER TABLE orders NOCHECK CONSTRAINT ALL", SQL_UNSUPPORTED),
+        ("ALTER TABLE orders SWITCH TO receipts", SQL_UNSUPPORTED),
+        ("ALTER TABLE orders PARTITION BY HASH (id)", SQL_UNSUPPORTED),
+        ("CREATE TEMP TABLE recent ON COMMIT DROP AS SELECT id FROM orders", SQL_UNSUPPORTED),
     ],
 )
 def test_a_statement_that_cannot_be_read_leaves_a_reason(tmp_path, sql: str, code: str) -> None:
     result = analyze(tmp_path, "python", "a.py", f'cur.execute("{sql}")\n')
     assert codes(result) == {code}
+
+
+@pytest.mark.parametrize(
+    "action",
+    ["ROW_FORMAT=DYNAMIC", "MAX_ROWS = 5", "DEFAULT CHARACTER SET utf8mb4", "COLLATE utf8mb4_bin"],
+)
+def test_a_table_option_is_a_change_or_a_reason(tmp_path, action: str) -> None:
+    """sqlglot 30.18.0 cannot read these and 30.41.0 can. Neither is a blank."""
+    result = analyze(tmp_path, "python", "a.py", f'cur.execute("ALTER TABLE orders {action}")\n')
+    assert (written(result), codes(result)) in (({"orders"}, set()), (set(), {SQL_UNSUPPORTED}))

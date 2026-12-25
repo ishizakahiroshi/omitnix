@@ -61,22 +61,28 @@ _SQL_SHAPE = re.compile(
 #: action for ALTER, nothing more for DROP.
 #:
 #: What still gets through is a message with one word after ``DROP TABLE``; it has the
-#: shape of the commonest real statement.
+#: shape of the commonest real statement. ``CASCADE`` and its like are not that word: they
+#: follow a name.
 _NAME_PART = r"""(?:`[^`]*+`|"[^"]*+"|\[[^\]]*+\]|[\w$\#@]++)"""
 _NAME = rf"{_NAME_PART}(?:\s*+\.\s*+{_NAME_PART})*+"
+_GAP = r"(?:\s|--[^\n]*+\n|/\*[\s\S]*?\*/)*+"
 _DDL_SHAPE = re.compile(
     rf"""(?:
           CREATE\s++(?:OR\s++REPLACE\s++)?+
           (?:(?:GLOBAL|LOCAL|TEMP|TEMPORARY|UNLOGGED|EXTERNAL|VIRTUAL)\s++)*+
-          TABLE\s++(?:IF\s++NOT\s++EXISTS\s++)?+(?!AS\b){_NAME}\s*+
-          (?:\(|(?:AS|LIKE|SELECT)\b|WITH\s*+\(|PARTITION\s++OF\b
+          TABLE\s++(?:IF\s++NOT\s++EXISTS\s++)?+(?!AS\b){_NAME}{_GAP}
+          (?:\(|(?:AS|LIKE|SELECT|CLONE)\b|WITH\s*+\(|PARTITION\s++OF\b
+             |ENGINE\s*+=|ON\s++(?:CLUSTER|COMMIT)\b
              |USING\s++\w++\s*+(?:\(|;|\Z)|{PLACEHOLDER})
         | ALTER\s++TABLE\s++(?:IF\s++EXISTS\s++)?+(?:ONLY\s++)?+{_NAME}\s++
-          (?:ADD|ALTER|ATTACH|AUTO_INCREMENT|CHANGE|CLUSTER|COMMENT|CONVERT|DETACH|DISABLE
-             |DROP|ENABLE|ENGINE|FORCE|INHERIT|MODIFY|NO|ORDER|OWNER|RENAME|REORGANIZE
-             |REPLICA|SET|TRUNCATE|VALIDATE|WITH|{PLACEHOLDER})\b
+          (?:(?:ADD|ALTER|ATTACH|AUTO_INCREMENT|CHANGE|CLUSTER|COMMENT|CONVERT|DETACH|DISABLE
+               |DROP|ENABLE|ENGINE|FORCE|INHERIT|MODIFY|NO|ORDER|OWNER|RENAME|REORGANIZE
+               |REPLICA|SET|TRUNCATE|VALIDATE|WITH|{PLACEHOLDER}
+               |COLLATE|EXCHANGE|NOCHECK|REBUILD|RESET|SWITCH|(?:DEFAULT\s++)?+CHARACTER\s++SET
+               |CHECK\s++CONSTRAINT|PARTITION\s++BY|(?:DISCARD|IMPORT)\s++TABLESPACE)\b
+             |[A-Z_]++\s*+=)
         | DROP\s++(?:TEMPORARY\s++)?+TABLE\s++(?:IF\s++EXISTS\s++)?+
-          {_NAME}(?:\s*+,\s*+{_NAME})*+\s*+
+          (?!(?:CASCADE|RESTRICT|PURGE|IF)\b){_NAME}(?:\s*+,\s*+{_NAME})*+\s*+
           (?:CASCADE\b|RESTRICT\b|PURGE\b|{PLACEHOLDER}|;|--|/\*|\Z)
     )""",
     re.VERBOSE,
