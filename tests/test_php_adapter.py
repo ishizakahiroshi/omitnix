@@ -661,3 +661,67 @@ def test_a_declare_statement_does_not_hide_the_docblock_after_it() -> None:
     """
     result = analyze("declared.php")
     assert result.values[Capability.SUMMARY] == "List orders for the signed-in customer."
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "// ==========================\n// Export orders as CSV\n",
+        "/* ------------------------- *\n * Export orders as CSV\n */\n",
+        "/**\n * Copyright 2026 Example Shop\n * Export orders as CSV\n */\n",
+        "/* eslint-disable */\n// SPDX-License-Identifier: MIT\n// Export orders as CSV\n",
+    ],
+)
+def test_a_rule_or_a_licence_line_is_not_the_summary(tmp_path: Path, header: str) -> None:
+    """The other adapters skip these lines. PHP kept a copy of the code that did not, and
+    put a row of equals signs in the summary column."""
+    path = tmp_path / "a.php"
+    text = f"<?php\n{header}\n$a = 1;\n"
+    path.write_text(text, encoding="utf-8")
+    result = ADAPTER.analyze(AnalysisRequest(path="a.php", absolute_path=path, text=text))
+    assert result.values[Capability.SUMMARY] == "Export orders as CSV"
+
+
+def _summary_of(tmp_path: Path, header: str) -> str:
+    path = tmp_path / "a.php"
+    text = f"<?php\n{header}\n$a = 1;\n"
+    path.write_text(text, encoding="utf-8")
+    result = ADAPTER.analyze(AnalysisRequest(path="a.php", absolute_path=path, text=text))
+    return result.values[Capability.SUMMARY]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "概要: 注文一覧を出力する",
+        "機能:注文の取り消し",
+        "CSV: 注文一覧を出力する",
+        "Module: orders",
+        "summary: orders",
+    ],
+)
+def test_a_labelled_description_is_the_summary(tmp_path: Path, line: str) -> None:
+    """A label and one word is how a directive looks, and also how a description does in
+    a language that puts no spaces between words. The gate refused such a file."""
+    assert _summary_of(tmp_path, f"/** {line} */") == line
+    assert _summary_of(tmp_path, f"// {line}") == line
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "phpcs:disable",
+        "phpcs:ignoreFile",
+        "vim:set",
+        "Version: 1.2.0",
+        "Author: someone",
+        "Author: 担当者",
+        "作成者: 担当者",
+        "作成日:2026-01-01",
+        "TODO: 後で直す",
+    ],
+)
+def test_a_directive_or_a_record_of_who_and_when_is_not_the_summary(
+    tmp_path: Path, line: str
+) -> None:
+    assert _summary_of(tmp_path, f"// {line}\n// Export orders as CSV") == "Export orders as CSV"

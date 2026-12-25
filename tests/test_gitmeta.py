@@ -338,3 +338,97 @@ def test_a_git_status_that_fails_is_not_called_clean(
     (root / "new.txt").write_text("new\n", encoding="utf-8")
     monkeypatch.setattr(gitmeta, "_git_output", lambda _root, *_args: None)
     assert gitmeta.working_tree_is_dirty(root) is None
+
+
+# -- Run from inside a git hook ---------------------------------------------------------
+#
+# git tells a hook which repository it runs for through the environment, and every git
+# command started from the hook inherits it -- the ones omitnix asks about another
+# directory included.
+
+
+@pytest.fixture
+def linked_worktree(tmp_path: Path) -> Path:
+    main = repository(tmp_path / "main")
+    (main / "sub").mkdir()
+    (main / "sub" / "old.txt").write_text("old\n", encoding="utf-8")
+    git(main, "add", "-A")
+    git(main, "commit", "-q", "-m", "sub")
+    linked = tmp_path / "linked"
+    git(main, "worktree", "add", "-q", str(linked), "-b", "work")
+    return linked
+
+
+def _as_in_a_hook_of(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    git_dir = subprocess.run(
+        ["git", "rev-parse", "--absolute-git-dir"], cwd=root, check=True,
+        capture_output=True, text=True, encoding="utf-8",
+    ).stdout.strip()
+    monkeypatch.setenv("GIT_DIR", git_dir)
+    monkeypatch.setenv("GIT_INDEX_FILE", f"{git_dir}/index")
+
+
+def test_a_hook_in_a_linked_worktree_can_ask_about_a_subdirectory(
+    linked_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With ``GIT_DIR`` set, git takes the current directory for the top of the working
+    tree: every file under ``--root sub`` was new, and none of them was tracked."""
+    sub = linked_worktree / "sub"
+    (sub / "new.txt").write_text("new\n", encoding="utf-8")
+    git(linked_worktree, "add", "-A")
+    _as_in_a_hook_of(linked_worktree, monkeypatch)
+
+    assert gitmeta.newly_added_files(sub) == {"new.txt"}
+    assert gitmeta.tracked_files(sub) == ("new.txt", "old.txt")
+
+
+def test_a_hook_can_ask_about_another_repository(
+    tmp_path: Path, linked_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = repository(tmp_path / "other")
+    (other / "only-here.txt").write_text("x\n", encoding="utf-8")
+    git(other, "add", "-A")
+    expected = gitmeta.commit_of(other)
+    _as_in_a_hook_of(linked_worktree, monkeypatch)
+
+    assert gitmeta.tracked_files(other) == ("base.txt", "only-here.txt")
+    assert gitmeta.commit_of(other) == expected
+
+
+def test_a_hook_of_an_ordinary_commit_can_ask_about_a_linked_worktree(
+    linked_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """There git says ``GIT_INDEX_FILE=.git/index`` and nothing else. The ``.git`` of a
+    linked worktree is a file, so the index named that way was read as an empty one."""
+    monkeypatch.setenv("GIT_INDEX_FILE", ".git/index")
+    main = linked_worktree.parent / "main"
+
+    assert gitmeta.tracked_files(main) == ("base.txt", "sub/old.txt")
+    assert gitmeta.tracked_files(main / "sub") == ("old.txt",)
+    assert gitmeta.tracked_files(linked_worktree) == ("base.txt", "sub/old.txt")
+    assert gitmeta.newly_added_files(linked_worktree) == frozenset()
+
+
+def test_the_index_a_partial_commit_prepared_is_still_the_one_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``git commit <path>`` hands its hook a temporary index holding what is about to be
+    committed. That one belongs to this repository and has to be asked."""
+    root = repository(tmp_path / "repo")
+    prepared = root / ".git" / "next-index-1.lock"
+    shutil.copy(root / ".git" / "index", prepared)
+    (root / "staged.txt").write_text("x\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(prepared))
+    git(root, "add", "staged.txt")
+    assert gitmeta.tracked_files(root) == ("base.txt", "staged.txt")
+    monkeypatch.delenv("GIT_INDEX_FILE")
+    assert gitmeta.tracked_files(root) == ("base.txt",)
+
+
+def test_a_repository_named_only_by_the_environment_is_still_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = repository(tmp_path / "repo")
+    (root / ".git").rename(tmp_path / "elsewhere.git")
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere.git"))
+    assert gitmeta.tracked_files(root) == ("base.txt",)

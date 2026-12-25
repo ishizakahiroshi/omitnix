@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import functools
 import os
-import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,9 +41,12 @@ from ..reasons import (  # noqa: F401 - the codes this adapter emits, importable
 from ._extract import (
     Findings,
     absorb,
+    check_against_schema,
     node_key,
+    summary_from_leading_comments,
     syntax_error_reason,
     unread_candidates,
+    written_text,
 )
 from ._sql import (
     FORMAT_SPEC,
@@ -99,10 +101,6 @@ _HEADER_TYPES = frozenset(
     {"php_tag", "comment", "text", "declaration_list", "declare_statement"}
 )
 
-_COMMENT_OPENERS = re.compile(r"^\s*(/\*+|\*+|//+|#+)")
-#: See ``_COMMENT_CLOSER`` in ``_extract.py`` for the lookbehind.
-_COMMENT_CLOSER = re.compile(r"(?<!\*)\*+/\s*$")
-
 _MAX_DETAIL = 70
 
 
@@ -130,7 +128,7 @@ def _value_of(
     if kind in _CONTENT_TYPES:
         if read is not None:
             read.add(node_key(node))
-        return text_of(node), False
+        return written_text(node), False
     if kind in _DELIMITER_TYPES:
         return "", False
     if constants and kind == "name":
@@ -262,9 +260,10 @@ def _reachable_through_include(
 
 
 # --- accumulating the answer ------------------------------------------------------
-# Findings and absorb are the shared ones from _extract.py. This file used to keep a copy
-# of both, and the copy lacked the sql_unsupported branch the shared one had: a statement
-# sqlglot could only read as an opaque command left a PHP file analyzed with no tables.
+# Findings, absorb and check_against_schema are the shared ones from _extract.py. This
+# file used to keep copies, and one lacked the sql_unsupported branch the shared one had:
+# a statement sqlglot could only read as an opaque command left a PHP file analyzed with
+# no tables.
 
 
 def _harvest_sql(unit: _Unit, accept: Callable[[Any], bool], findings: Findings) -> None:
@@ -447,10 +446,10 @@ class PhpAdapter(Adapter):
         findings.calls.update(unit.called_names(_everything))
 
         self._follow_one_hop(unit, request, grammar, findings)
-        self._check_against_schema(request, findings)
+        check_against_schema(request, findings)
 
         result = AnalysisResult()
-        result.values[Capability.SUMMARY] = _summary(parsed)
+        result.values[Capability.SUMMARY] = summary_from_leading_comments(parsed, _HEADER_TYPES)
         result.values[Capability.READS] = sorted(findings.reads)
         result.values[Capability.WRITES] = sorted(findings.writes)
         result.values[Capability.AUTHENTICATION] = sorted(
@@ -551,62 +550,12 @@ class PhpAdapter(Adapter):
                             "hops away and was not followed",
                         )
 
-    @staticmethod
-    def _check_against_schema(request: AnalysisRequest, findings: Findings) -> None:
-        """Flag a table this file touches that the schema snapshot does not have.
-
-        Only when a snapshot is configured. It catches a typo and a statement left behind
-        after its table was dropped -- both of which otherwise read as ordinary rows in
-        the reverse index.
-        """
-        if not request.schema_tables:
-            return
-        for table in sorted(findings.reads | findings.writes):
-            if table not in request.schema_tables:
-                findings.note(
-                    TABLE_NOT_IN_SCHEMA,
-                    f"'{table}' is not in the configured schema snapshot",
-                )
-
 
 def _relative(path: Path, root: Path) -> str:
     try:
         return path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:  # pragma: no cover - guarded by _include_target
         return path.name
-
-
-def _summary(parsed: Parsed) -> str:
-    """The first description line of the comment block at the head of the file.
-
-    Empty when there is none. It is left empty on purpose rather than filled with a
-    phrase like "no summary": the core already distinguishes "observed nothing" from
-    "outside this adapter's capabilities", and a placeholder written into the value would
-    claim a summary was extracted.
-    """
-    boundary = parsed.root.end_byte
-    for child in parsed.root.children:
-        if child.is_named and child.type not in _HEADER_TYPES:
-            boundary = child.start_byte
-            break
-
-    for comment in parsed.get("comment"):
-        if comment.end_byte > boundary:
-            continue
-        line = _first_description_line(text_of(comment))
-        if line:
-            return line
-    return ""
-
-
-def _first_description_line(block: str) -> str:
-    for raw in block.splitlines():
-        line = _COMMENT_OPENERS.sub("", raw).strip()
-        line = _COMMENT_CLOSER.sub("", line).strip()
-        if not line or line.startswith("@"):
-            continue
-        return line
-    return ""
 
 
 ADAPTER = PhpAdapter()

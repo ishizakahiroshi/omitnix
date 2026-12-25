@@ -12,7 +12,7 @@ Exit status: 0 identical, 1 different, 2 a document could not be read.
 
 What is ignored (run-to-run provenance, not content):
 
-* ``generated.commit``, ``generated.dirty``, ``generated.tool``
+* ``generated.commit``, ``generated.dirty``, ``generated.tool``, ``generated.sql_parser``
 * in a workspace document: ``generated`` except ``workspace_excludes_applied`` and
   ``tracked_files_only``; per repository ``commit``, ``dirty`` and ``documents``
 
@@ -37,7 +37,7 @@ EXIT_SAME = 0
 EXIT_DIFFERENT = 1
 EXIT_UNREADABLE = 2
 
-_IGNORED_GENERATED = ("commit", "dirty", "tool")
+_IGNORED_GENERATED = ("commit", "dirty", "tool", "sql_parser")
 _WORKSPACE_GENERATED_KEPT = ("workspace_excludes_applied", "tracked_files_only")
 _WORKSPACE_REPO_IGNORED = ("commit", "dirty", "documents")
 

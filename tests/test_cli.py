@@ -13,14 +13,18 @@ the 95 lines naming Markdown files one by one do not.
 
 from __future__ import annotations
 
+import importlib.metadata
 import io
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from omitnix import __version__
 from omitnix.cli import EXIT_ERROR, EXIT_OK, EXIT_STALE, EXIT_UNKNOWN, main
 
 from .conftest import EXPORT_FLOW, ORDERS_FLOW, PLAIN_NOTE, REINDEX_FLOW, write_repo
@@ -299,6 +303,150 @@ def test_check_calls_an_index_of_the_wrong_shape_out_of_date(
     code, _, err = run(["--root", str(root), "--check"])
     assert code == EXIT_STALE
     assert "could not be read" in err
+
+
+def test_check_with_files_accepts_the_index_written_for_the_same_files(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    """``--files ... --write`` writes an index of a part, and the same ``--files`` is the
+    only way to ask whether that index is current."""
+    root = clean_repo(tmp_path)
+    write_repo(root, {"api/orders_delete.flow": "summary: Delete an order\nwrites: orders\n"})
+    part = ["--files", "api/orders_list.flow"]
+    assert run(["--root", str(root), "--write", *part])[0] == EXIT_OK
+    code, out, err = run(["--root", str(root), "--check", *part])
+    assert code == EXIT_OK
+    assert "up to date" in out
+    assert "--files" not in err
+
+
+def test_check_with_files_says_what_it_compared_when_they_differ(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    """Compared with the index of everything, the named files always differ, and "out of
+    date" alone sent the reader to regenerate an index that was current."""
+    root = clean_repo(tmp_path)
+    write_repo(root, {"api/orders_delete.flow": "summary: Delete an order\nwrites: orders\n"})
+    assert run(["--root", str(root)])[0] == EXIT_OK
+    code, _, err = run(["--root", str(root), "--check", "--files", "api/orders_list.flow"])
+    assert code == EXIT_STALE
+    assert "only the files given with --files were compared with the whole document" in err
+    assert "leave --files out" in err
+
+
+def test_check_says_when_another_version_wrote_the_index(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    """Two versions can read the same source differently. "Regenerate" alone sends the
+    reader looking for a change in the source that nobody made."""
+    root = clean_repo(tmp_path)
+    assert run(["--root", str(root)])[0] == EXIT_OK
+    index = root / ".omitnix" / "index.json"
+    document = json.loads(index.read_text(encoding="utf-8"))
+    document["generated"]["tool"] = "omitnix 0.0.1"
+
+    # On its own a different version is not a difference: the inventory is the same.
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert run(["--root", str(root), "--check"])[0] == EXIT_OK
+
+    document["coverage"]["analyzed"] += 1
+    index.write_text(json.dumps(document), encoding="utf-8")
+    code, _, err = run(["--root", str(root), "--check"])
+    assert code == EXIT_STALE
+    assert "written by omitnix 0.0.1" in err
+    assert f"this is omitnix {__version__}" in err
+
+    document["generated"]["tool"] = f"omitnix {__version__}"
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert "written by" not in run(["--root", str(root), "--check"])[2]
+
+
+def test_check_says_when_another_sql_parser_wrote_the_index(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    """The same omitnix with another sqlglot can name other tables, and an install takes
+    the newest sqlglot, so two machines differ without anybody changing the source."""
+    pytest.importorskip("sqlglot")
+    version = importlib.metadata.version("sqlglot")
+    root = clean_repo(tmp_path)
+    assert run(["--root", str(root)])[0] == EXIT_OK
+    index = root / ".omitnix" / "index.json"
+    document = json.loads(index.read_text(encoding="utf-8"))
+    assert document["generated"]["sql_parser"] == f"sqlglot {version}"
+
+    # Only an explanation: on its own it is not a difference.
+    document["generated"]["sql_parser"] = "sqlglot 0.0.1"
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert run(["--root", str(root), "--check"])[0] == EXIT_OK
+
+    document["coverage"]["analyzed"] += 1
+    index.write_text(json.dumps(document), encoding="utf-8")
+    code, _, err = run(["--root", str(root), "--check"])
+    assert code == EXIT_STALE
+    assert f"read its SQL with sqlglot 0.0.1 and this run with sqlglot {version}" in err
+
+    # An index from before the version was recorded, and one written by the same version.
+    del document["generated"]["sql_parser"]
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert "read its SQL" not in run(["--root", str(root), "--check"])[2]
+    document["generated"]["sql_parser"] = f"sqlglot {version}"
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert "read its SQL" not in run(["--root", str(root), "--check"])[2]
+
+
+def test_check_without_the_parsers_says_what_to_install_and_not_to_regenerate(
+    tmp_path: Path, with_test_adapters: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Following "regenerate" here would replace a good index with a nearly empty one."""
+    root = clean_repo(tmp_path)
+    assert run(["--root", str(root)])[0] == EXIT_OK
+
+    from omitnix.adapters.base import Adapter, AnalysisResult
+    from omitnix.registry import discover_adapters
+
+    flow = next(adapter for adapter in discover_adapters() if adapter.name == "flow")
+    assert isinstance(flow, Adapter)
+    monkeypatch.setattr(
+        type(flow),
+        "analyze",
+        lambda self, request: AnalysisResult.unknown(
+            'the flow grammar is not installed. Install it with: pip install "omitnix[flow]"'
+        ),
+    )
+    code, _, err = run(["--root", str(root), "--check"])
+    assert code == EXIT_STALE
+    assert 'pip install "omitnix[flow]"' in err
+    assert "regenerate with" not in err
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "cp932", "ascii"])
+def test_print_stays_json_on_a_console_that_lacks_the_characters(
+    tmp_path: Path, with_test_adapters: None, encoding: str
+) -> None:
+    """Python writes to a pipe in the machine's code page on Windows. A summary with a
+    character outside it ended ``--print`` in a traceback with exit code 1."""
+    root = clean_repo(tmp_path)
+    summary = "Résumé \u2014 \u6ce8\u6587 \U0001f680"
+    write_repo(root, {"api/orders_list.flow": f"summary: {summary}\n"})
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding=encoding)
+    code = main(["--root", str(root), "--print", "api/orders_list.flow"], out=out)
+    out.flush()
+    assert code == EXIT_OK
+    assert json.loads(raw.getvalue().decode(encoding))["fields"]["summary"]["value"] == summary
+
+
+def test_a_path_the_console_cannot_show_does_not_end_the_run(tmp_path: Path) -> None:
+    """The document was written, and then the line naming it raised."""
+    root = write_repo(tmp_path / "\u6ce8\u6587", {"a.css": "/* Shop styles */\n"})
+    done = subprocess.run(
+        [sys.executable, "-m", "omitnix", "--root", str(root)],
+        cwd=Path(__file__).parent.parent,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        capture_output=True,
+    )
+    assert done.returncode == EXIT_OK, done.stderr.decode("utf-8", "replace")
+    assert b"wrote" in done.stdout
 
 
 def test_print_reports_one_file(tmp_path: Path, with_test_adapters: None) -> None:

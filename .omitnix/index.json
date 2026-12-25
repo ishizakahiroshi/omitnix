@@ -1,9 +1,10 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "77f542f318b22049e5f893bd03420afa06431cd7",
+    "commit": "4f1d17136127ef46b7ad8a6df45f9895dd8b137c",
     "dirty": true,
     "tool": "omitnix 0.1.4",
+    "sql_parser": "sqlglot 30.18.0",
     "partial": false,
     "adapters": [
       {
@@ -138,9 +139,9 @@
     "discovery_note": ""
   },
   "coverage": {
-    "discovered": 137,
-    "analyzed": 80,
-    "unresolved": 3,
+    "discovered": 139,
+    "analyzed": 77,
+    "unresolved": 8,
     "unknown": 0,
     "unclaimed": 54,
     "skipped_by_config": 0
@@ -677,7 +678,7 @@
     {
       "path": "omitnix/adapters/_sql.py",
       "adapter": "python",
-      "status": "analyzed",
+      "status": "unresolved",
       "fields": {
         "summary": {
           "state": "value",
@@ -701,7 +702,12 @@
           "state": "out_of_scope"
         }
       },
-      "unresolved": []
+      "unresolved": [
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: ( SELECT\\b[\\s\\S]*?\\bFROM\\b | (?:INSERT|REPLACE)\\s+(?:\\w+\\s+){0,3}?INTO..."
+        }
+      ]
     },
     {
       "path": "omitnix/adapters/_treesitter.py",
@@ -1933,6 +1939,7 @@
         "reads": {
           "state": "value",
           "value": [
+            "customers",
             "invoices",
             "orders",
             "payments",
@@ -1945,9 +1952,12 @@
             "audit_log",
             "counters",
             "invoices",
+            "order_copy",
+            "orders",
             "payments",
             "search_index",
-            "sessions"
+            "sessions",
+            "tmp_orders"
           ]
         },
         "screen_to_api": {
@@ -1966,6 +1976,10 @@
         {
           "code": "sql_unreadable",
           "detail": "sqlglot could not read: SELECT * FROM"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: CREATE TABLE orders (id INT PRIMARY KEY, customer_id INT); ALTER TABLE..."
         },
         {
           "code": "select_star",
@@ -2470,7 +2484,7 @@
     {
       "path": "tests/test_analyze.py",
       "adapter": "python",
-      "status": "analyzed",
+      "status": "unresolved",
       "fields": {
         "summary": {
           "state": "value",
@@ -2494,7 +2508,16 @@
           "state": "out_of_scope"
         }
       },
-      "unresolved": []
+      "unresolved": [
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: SELECT id FROM omitnix_placeholder WHERE id = 1;"
+        },
+        {
+          "code": "dynamic_table_name",
+          "detail": "the table name is a run-time value: SELECT id FROM omitnix_placeholder WHERE id = 1;"
+        }
+      ]
     },
     {
       "path": "tests/test_ci_workflow.py",
@@ -2615,7 +2638,7 @@
     {
       "path": "tests/test_extraction_cost.py",
       "adapter": "python",
-      "status": "analyzed",
+      "status": "unresolved",
       "fields": {
         "summary": {
           "state": "value",
@@ -2628,18 +2651,48 @@
           "state": "not_configured"
         },
         "reads": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "orders",
+            "recent"
+          ]
         },
         "writes": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "archive"
+          ]
         },
         "screen_to_api": {
           "state": "out_of_scope"
         }
       },
-      "unresolved": []
+      "unresolved": [
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: WITH recent AS (SELECT 1 AS id)"
+        },
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: SELECT id FROM tomitnix_placeholder"
+        },
+        {
+          "code": "dynamic_table_name",
+          "detail": "the table name is a run-time value: SELECT id FROM tomitnix_placeholder"
+        },
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: WITH recent AS (SELECT id FROM orders) omitnix_placeholder"
+        },
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: WITH recent AS (SELECT id FROM orders UNION ALL omitnix_placeholder ) ..."
+        },
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: WITH RECURSIVE recent AS (SELECT id FROM orders UNION ALL omitnix_plac..."
+        }
+      ]
     },
     {
       "path": "tests/test_gate.py",
@@ -2731,7 +2784,7 @@
     {
       "path": "tests/test_install_hints.py",
       "adapter": "python",
-      "status": "unresolved",
+      "status": "analyzed",
       "fields": {
         "summary": {
           "state": "value",
@@ -2744,8 +2797,10 @@
           "state": "not_configured"
         },
         "reads": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "orders"
+          ]
         },
         "writes": {
           "state": "none_observed",
@@ -2755,12 +2810,7 @@
           "state": "out_of_scope"
         }
       },
-      "unresolved": [
-        {
-          "code": "sql_unreadable",
-          "detail": "sqlglot could not read: SELECT id FROM orders;\\n"
-        }
-      ]
+      "unresolved": []
     },
     {
       "path": "tests/test_output.py",
@@ -2948,9 +2998,75 @@
       "unresolved": []
     },
     {
+      "path": "tests/test_sql_ddl_in_source.py",
+      "adapter": "python",
+      "status": "unresolved",
+      "fields": {
+        "summary": {
+          "state": "value",
+          "value": "CREATE, ALTER and DROP TABLE written as a string in a program."
+        },
+        "authentication": {
+          "state": "not_configured"
+        },
+        "authorization": {
+          "state": "not_configured"
+        },
+        "reads": {
+          "state": "value",
+          "value": [
+            "orders",
+            "payments"
+          ]
+        },
+        "writes": {
+          "state": "value",
+          "value": [
+            "orders",
+            "payments",
+            "payments_2026",
+            "receipts"
+          ]
+        },
+        "screen_to_api": {
+          "state": "out_of_scope"
+        }
+      },
+      "unresolved": [
+        {
+          "code": "sql_unreadable",
+          "detail": "sqlglot could not read: CREATE TABLE orders (id INT"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: CREATE VIRTUAL TABLE orders USING fts5(note)"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders VALIDATE CONSTRAINT belongs"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders NOCHECK CONSTRAINT ALL"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders SWITCH TO receipts"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders PARTITION BY HASH (id)"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: CREATE TEMP TABLE recent ON COMMIT DROP AS SELECT id FROM orders"
+        }
+      ]
+    },
+    {
       "path": "tests/test_sql_extraction_gaps.py",
       "adapter": "python",
-      "status": "analyzed",
+      "status": "unresolved",
       "fields": {
         "summary": {
           "state": "value",
@@ -2963,18 +3079,90 @@
           "state": "not_configured"
         },
         "reads": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "orders"
+          ]
         },
         "writes": {
-          "state": "none_observed",
-          "value": []
+          "state": "value",
+          "value": [
+            "orders"
+          ]
         },
         "screen_to_api": {
           "state": "out_of_scope"
         }
       },
-      "unresolved": []
+      "unresolved": [
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: SELECT omitnix_placeholder FROM orders o"
+        },
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: select omitnix_placeholder from orders o where 1 = 1"
+        },
+        {
+          "code": "dynamic_sql",
+          "detail": "assembled at run time: WITH recent ( omitnix_placeholder ) AS (SELECT * FROM orders) SELECT 1..."
+        },
+        {
+          "code": "select_star",
+          "detail": "the tables are known, the columns are not: WITH recent ( omitnix_placeholder ) AS (SELECT * FROM orders) SELECT 1..."
+        }
+      ]
+    },
+    {
+      "path": "tests/test_sql_table_roles.py",
+      "adapter": "python",
+      "status": "unresolved",
+      "fields": {
+        "summary": {
+          "state": "value",
+          "value": "Which names in a statement are tables, and which of them it writes."
+        },
+        "authentication": {
+          "state": "not_configured"
+        },
+        "authorization": {
+          "state": "not_configured"
+        },
+        "reads": {
+          "state": "value",
+          "value": [
+            "b",
+            "customers",
+            "nodes",
+            "orders",
+            "staging"
+          ]
+        },
+        "writes": {
+          "state": "value",
+          "value": [
+            "archived_orders",
+            "customers",
+            "order_copy",
+            "order_items",
+            "orders",
+            "recent"
+          ]
+        },
+        "screen_to_api": {
+          "state": "out_of_scope"
+        }
+      },
+      "unresolved": [
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: REPLACE INTO orders SELECT id FROM customers"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: REPLACE INTO settings (k) VALUES ('a')"
+        }
+      ]
     },
     {
       "path": "tests/test_workspace.py",
@@ -3037,6 +3225,28 @@
   ],
   "tables": [
     {
+      "name": "archive",
+      "read_by": [],
+      "written_by": [
+        "tests/test_extraction_cost.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_extraction_cost.py"
+      ]
+    },
+    {
+      "name": "archived_orders",
+      "read_by": [],
+      "written_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
       "name": "audit_log",
       "read_by": [],
       "written_by": [
@@ -3045,6 +3255,17 @@
       "in_schema_snapshot": false,
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py"
+      ]
+    },
+    {
+      "name": "b",
+      "read_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "written_by": [],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
       ]
     },
     {
@@ -3061,11 +3282,18 @@
     {
       "name": "customers",
       "read_by": [
-        ".semgrep/examples/orders_export.php"
+        ".semgrep/examples/orders_export.php",
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_table_roles.py"
       ],
-      "written_by": [],
+      "written_by": [
+        "tests/test_sql_table_roles.py"
+      ],
       "in_schema_snapshot": false,
-      "unresolved_in": []
+      "unresolved_in": [
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_table_roles.py"
+      ]
     },
     {
       "name": "invoices",
@@ -3081,31 +3309,119 @@
       ]
     },
     {
+      "name": "nodes",
+      "read_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "written_by": [],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
+      "name": "order_copy",
+      "read_by": [],
+      "written_by": [
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_table_roles.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
+      "name": "order_items",
+      "read_by": [],
+      "written_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
       "name": "orders",
       "read_by": [
         ".semgrep/examples/orders_export.php",
         ".semgrep/examples/orders_list.php",
         "rewrite/truth/tools/make_synthetic.py",
-        "tests/test_php_adapter.py"
+        "tests/test_extraction_cost.py",
+        "tests/test_install_hints.py",
+        "tests/test_php_adapter.py",
+        "tests/test_sql_ddl_in_source.py",
+        "tests/test_sql_extraction_gaps.py",
+        "tests/test_sql_table_roles.py"
       ],
-      "written_by": [],
+      "written_by": [
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py",
+        "tests/test_sql_extraction_gaps.py",
+        "tests/test_sql_table_roles.py"
+      ],
       "in_schema_snapshot": false,
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py",
-        "tests/test_php_adapter.py"
+        "tests/test_extraction_cost.py",
+        "tests/test_php_adapter.py",
+        "tests/test_sql_ddl_in_source.py",
+        "tests/test_sql_extraction_gaps.py",
+        "tests/test_sql_table_roles.py"
       ]
     },
     {
       "name": "payments",
       "read_by": [
-        "rewrite/truth/tools/make_synthetic.py"
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py"
       ],
       "written_by": [
-        "rewrite/truth/tools/make_synthetic.py"
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py"
       ],
       "in_schema_snapshot": false,
       "unresolved_in": [
-        "rewrite/truth/tools/make_synthetic.py"
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py"
+      ]
+    },
+    {
+      "name": "payments_2026",
+      "read_by": [],
+      "written_by": [
+        "tests/test_sql_ddl_in_source.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_ddl_in_source.py"
+      ]
+    },
+    {
+      "name": "receipts",
+      "read_by": [],
+      "written_by": [
+        "tests/test_sql_ddl_in_source.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_ddl_in_source.py"
+      ]
+    },
+    {
+      "name": "recent",
+      "read_by": [
+        "tests/test_extraction_cost.py"
+      ],
+      "written_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_extraction_cost.py",
+        "tests/test_sql_table_roles.py"
       ]
     },
     {
@@ -3131,6 +3447,17 @@
       ]
     },
     {
+      "name": "staging",
+      "read_by": [
+        "tests/test_sql_table_roles.py"
+      ],
+      "written_by": [],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "tests/test_sql_table_roles.py"
+      ]
+    },
+    {
       "name": "tables",
       "read_by": [
         "rewrite/truth/tools/make_synthetic.py"
@@ -3140,16 +3467,32 @@
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py"
       ]
+    },
+    {
+      "name": "tmp_orders",
+      "read_by": [],
+      "written_by": [
+        "rewrite/truth/tools/make_synthetic.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
+        "rewrite/truth/tools/make_synthetic.py"
+      ]
     }
   ],
   "table_gaps": {
     "files": [
+      "omitnix/adapters/_sql.py",
       "rewrite/truth/tools/make_synthetic.py",
-      "tests/test_install_hints.py",
-      "tests/test_php_adapter.py"
+      "tests/test_analyze.py",
+      "tests/test_extraction_cost.py",
+      "tests/test_php_adapter.py",
+      "tests/test_sql_ddl_in_source.py",
+      "tests/test_sql_extraction_gaps.py",
+      "tests/test_sql_table_roles.py"
     ],
-    "unresolved_count": 6,
+    "unresolved_count": 27,
     "unknown_count": 0,
-    "note": "6 statements in 3 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "27 statements in 8 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }

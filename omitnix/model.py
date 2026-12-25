@@ -369,10 +369,11 @@ class GeneratedMeta:
 
     Mostly deliberately excluded from ``--check`` (see
     :func:`omitnix.render.payload_for_check`) -- ``commit``, ``dirty``, ``tool``,
-    ``partial`` and ``adapters`` vary between two runs of the *same* command for reasons
-    that have nothing to do with the inventory being stale. ``tracked_only`` is the one
-    exception: it is not run-to-run noise, it is which question discovery answered, and
-    two runs that answered different questions must not compare equal.
+    ``sql_parser``, ``partial`` and ``adapters`` vary between two runs of the *same*
+    command for reasons that have nothing to do with the inventory being stale.
+    ``tracked_only`` is the one exception: it is not run-to-run noise, it is which
+    question discovery answered, and two runs that answered different questions must not
+    compare equal.
     """
 
     commit: str | None
@@ -395,6 +396,11 @@ class GeneratedMeta:
     #: same kind as ``commit``: whether git could be asked at all on this machine, this
     #: run, not a fact about the files that were found.
     discovery_note: str = ""
+    #: The parser that read the SQL, with its version, or ``None`` when it is not
+    #: installed. Two versions can read the same statement differently, and the version of
+    #: this tool does not say which one a machine has. Kept out of ``--check``, which only
+    #: uses it to explain a difference it found.
+    sql_parser: str | None = None
 
     def commit_label(self) -> str:
         if self.commit is None:
@@ -408,6 +414,7 @@ class GeneratedMeta:
             "commit": self.commit,
             "dirty": self.dirty,
             "tool": self.tool,
+            "sql_parser": self.sql_parser,
             "partial": self.partial,
             "adapters": [adapter.to_json() for adapter in self.adapters],
             "tracked_only": self.tracked_only,

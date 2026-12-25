@@ -28,7 +28,7 @@ pip install --upgrade "omitnix[all]"   # later, to update
 - a per-file index (summary, authentication, authorization check, tables read, tables written)
 - a reverse index from database tables back to the files that touch them
 
-It never connects to a database. Schema information, when used, is read from a JSON snapshot produced by another tool. The snapshot (`schema_snapshot` in `.omitnix.yaml`) must be a file inside the repository; a path or a link leading out of it is a configuration error.
+It never connects to a database. Schema information, when used, is read from a JSON snapshot produced by another tool. The snapshot (`schema_snapshot` in `.omitnix.yaml`) must be a file inside the repository; a path or a link leading out of it is a configuration error. A snapshot may name a table with its schema (`public.orders`): source that says `orders` is matched to it when only one name in the snapshot ends in `orders`, and the row is called `orders`. When two schemas have one, they stay apart.
 
 There used to be a second, human-readable rendering of the same facts, `.omitnix/index.md`. It was removed (2026-09) once a second tool ([OpenWiki](https://github.com/langchain-ai/openwiki)) started reading `index.json` and writing the readable document itself: two renderers of one set of facts drift out of sync, and on a real repository the flat Markdown table had grown to 3,538 rows that nobody opened. `omitnix` now writes the evidence; the document a person reads is somebody else's job.
 
@@ -107,7 +107,7 @@ Coverage: 202/255 analyzed, 8 unresolved, 0 unknown, 45 unclaimed
 
 ```json
 {
-  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix", "partial": false, "tracked_only": true },
+  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix 0.1.4", "sql_parser": "sqlglot 30.18.0", "partial": false, "tracked_only": true },
   "coverage": { "discovered": 255, "analyzed": 202, "unresolved": 8, "unknown": 0, "unclaimed": 45 }
 }
 ```
@@ -202,7 +202,11 @@ files takes far longer. Measured on this project itself, 2026-09-08: 57 files in
 overwrite the full index with a slice of it. Pass `--write` if that is what you want.
 
 `--check` compares the inventory, not most of the `generated` block (commit, dirty flag), so it does not fail merely
-because the commit moved on. It does compare `generated.tracked_only` — see below.
+because the commit moved on. It does compare `generated.tracked_only` — see below. Two versions of `omitnix` can read
+the same source differently, so install the same version wherever the index is written and checked; when they differ and
+the document is out of date, `--check` names both. The same goes for sqlglot, the parser that reads the SQL. A new
+install gets its newest version, so two machines can differ. The version is recorded in `generated.sql_parser` (`null`
+when it is not installed) and is not compared; when it differs and the document is out of date, `--check` names both.
 
 ### What a full run discovers, and why the default changed
 
@@ -601,6 +605,12 @@ Until 2026-09-11 the argument was stronger and worse: an unclaimed extension fai
 until somebody wrote an exclusion for it in every repository that had one, so the alternative
 to an adapter was paperwork. That end is fixed now, which is why the tier has to earn its
 place by what it reports instead.
+
+In a program, a string is read as SQL when it opens the way a statement does: a query, or
+`CREATE TABLE`, `ALTER TABLE` or `DROP TABLE`, which make the file one that writes the table.
+Those three are recognised in upper case only, because the same words open error messages
+and documentation, and nothing tells a lower-case one from a sentence. A `.sql` file is
+read whole, whatever the case.
 
 Rust reads SQL that is written out as text, including a string passed to a macro, and
 joins `concat!` before reading it. A `format!` hole or a value spliced in with `+` is

@@ -67,6 +67,20 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   (`indirect_call_depth`) with the same reason everywhere. An include naming
   another host or another drive is reported as outside the repository
   without being opened.
+- A table the `schema_snapshot` names with its schema (`public.orders`) is the
+  same table as `orders` in source, when only one name in the snapshot ends in
+  `orders`. It used to be two rows: `orders`, reported as not in the snapshot,
+  and `public.orders`, touched by nobody. The one row is called `orders`. When
+  two schemas have a table of that name, they are kept apart as before.
+- `CREATE TABLE`, `ALTER TABLE` and `DROP TABLE` written as a string in a PHP,
+  Python, Go, Rust or TS/JS file are read, and the table counts as written by
+  that file. Such a file used to be `analyzed` with no tables and no reason.
+  Only statements in upper case are taken, and only where the table's name is
+  followed by what such a statement goes on with, so a message such as
+  `DROP TABLE is not allowed` names no table. A message with one word after
+  `DROP TABLE` (`DROP TABLE failed`) is still taken for the statement. Tables
+  that tests create are listed as well; exclude the tests if they are not
+  wanted.
 - A path that resolves outside the repository (a committed symbolic link
   or junction), a link to a file the run does not cover (an excluded or
   untracked file under another name), and a path that is not a regular
@@ -88,6 +102,12 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   and `--gate` kept them, so one configuration gave two file counts. A
   committed `index.json` built on such a pattern loses those files when
   regenerated.
+- `build/*` excludes the files directly under `build` and nothing deeper,
+  however the files were found. The directory walk (`--all-files`) also
+  dropped everything under `build/sub`.
+- An `include`, `exclude`, `gate_exemptions` or `--exclude-repo` pattern with
+  a range written backwards (`[z-a]`) is now a usage error (exit 2) naming the
+  pattern, instead of a traceback.
 - python: a decorator written without parentheses (`@require_session`) is
   now an observed authentication or authorization call, as
   `@require_session()` already was.
@@ -122,6 +142,9 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   size. Some strings and comments could hold up a run or a `--gate` for
   minutes; they are now read in time proportional to their length, with the
   same results.
+- A long `UNION ALL` whose branches read the name a `WITH` gave to a query is
+  read in time proportional to its length. Six thousand branches took about 24
+  seconds. The tables found are the same.
 - A PHP statement sqlglot can only read as an opaque command
   (`REPLACE INTO ...`) is now `unresolved` with `sql_unsupported`, as it
   already was in the other adapters, instead of leaving the file `analyzed`
@@ -135,8 +158,49 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 - A run-time value written directly against a table name (`wp_{$suffix}`,
   `log_%s`) now makes the table a run-time value (`dynamic_table_name`)
   instead of recording the visible prefix (`wp_`, `log_`) as a table.
+- An escape sequence in a string is read as the character it stands for, in
+  PHP, Python, Go, Rust and TS/JS. A statement written with `\n` between its
+  lines (`"SELECT id\nFROM orders"`) used to be passed over, leaving the file
+  `analyzed` with no tables and no reason; with `\'`, `\t` or a line
+  continuation in it, it was `sql_unreadable`.
+- A SQL string that opens with a comment (`"/* list */ SELECT ..."`, or one
+  starting with `--` or `#`) is read. It used to be passed over without a
+  reason.
+- A statement that quotes names with backticks and holds a string ending in a
+  backslash, as `LIKE ? ESCAPE '\'` for SQLite does, is read. The default and
+  the MySQL reading both refuse it, so SQLite's is now tried after them.
+- A statement whose `FROM` comes more than 600 characters after its `SELECT`
+  is read. It used to be passed over without a reason, so a file with a long
+  column list could read as touching no table.
+- The name of an index, a constraint, a trigger, a sequence, a function or a
+  database is no longer listed as a table (`ALTER TABLE customers DROP INDEX
+  by_name`, `DROP INDEX by_name`, `CREATE DATABASE shop`, `USE shop`,
+  `COMMENT ON SCHEMA shop`, `GRANT USAGE ON SEQUENCE order_numbers`). An
+  index taken away with `ON customers` is a write to `customers`, as creating
+  it already was, and so is a trigger created or taken away; `CREATE TRIGGER`
+  used to read it.
+- A statement only MySQL writes is read where it used to be `sql_unsupported`:
+  `CREATE TABLE` with backticks, `KEY` and `ENGINE=InnoDB` as `mysqldump` writes
+  it, `ALTER TABLE ... CHANGE`, `MODIFY` or `RENAME INDEX`, `TRUNCATE` with
+  backticks. No table of a MySQL dump was in the index. What MySQL's reading
+  does not give a table for (`SHOW COLUMNS FROM orders`, `LOCK TABLES`) is still
+  `sql_unsupported`, and so is a routine with such a statement in its body.
+- A table that the body of a routine creates, alters, drops or truncates is a
+  write. `CREATE PROCEDURE ... TRUNCATE orders` used to read `orders`.
+- `CREATE TABLE` no longer lists the tables its foreign keys point at, or its
+  `LIKE` source, as written. They are read, as they already were in
+  `ALTER TABLE ... REFERENCES`. `MERGE INTO`, `COPY ... FROM`, the new name in
+  `ALTER TABLE ... RENAME TO`, and a `DELETE`, `UPDATE` or `INSERT` inside a
+  `WITH` are now writes; they were listed as reads.
+- A table with the same name as a `WITH` query is no longer lost:
+  `WITH orders AS (SELECT ... FROM orders) SELECT ... FROM orders` reads
+  `orders`. It used to read as touching no table.
+- sqlglot's own "contains unsupported syntax" lines no longer appear on
+  standard error. The same statements are still reported as
+  `sql_unsupported`, with the file they are in.
 
-  These can add tables and reasons to a committed `index.json`, so
+  The changes to what is read as SQL, and to what counts as a table, can add
+  tables and reasons to a committed `index.json` and take some out, so
   `--check` reports it out of date until it is regenerated.
 - A file with no extension whose first line passes `env` an option that
   takes a value (`#!/usr/bin/env -u HOME php`, `-C DIR`, `-P PATH`,
@@ -146,6 +210,47 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   first line
   longer than the 256 bytes read to find the interpreter no longer has a
   cut-off word taken for one; it stays `unclaimed` and says why.
+- Run from a git hook, `omitnix` asks git about the repository it was pointed
+  at. git hands a hook the repository being committed through its environment,
+  so in a linked worktree `--gate --root sub` took every file under `sub` for
+  a new one, `--check --root sub` found no files, and `--workspace` read each
+  repository's file list out of the one being committed. A linked worktree or
+  a submodule asked about from the hook of an ordinary commit had no files at
+  all.
+- `--print` no longer ends in a traceback where the output cannot show a
+  character of the record, which is the usual case for a pipe on Windows. The
+  character is written as a JSON escape. A path the output cannot show, such
+  as the one in `wrote ...`, is escaped as well; the run used to fail with
+  exit 1 after the document had been written.
+- `--check` says so when the document that is out of date was written by
+  another version of `omitnix`, naming both. Two versions can read the same
+  source differently, and "regenerate" alone sent the reader looking for a
+  change nobody made.
+- `index.json` records the SQL parser that read the source, with its version, in
+  `generated.sql_parser` (`null` when it is not installed). When the document
+  is out of date and the versions differ, `--check` names both: the same
+  `omitnix` with another sqlglot can list other tables. The field is not
+  compared, so an index without it, or with another version, is not out of
+  date for that.
+- `--check` on a machine without the parsers names the extra to install
+  instead of saying to regenerate, which there would have replaced the index
+  with a nearly empty one. `--workspace --status` already did. The exit code
+  is unchanged.
+- php: a row of punctuation, a copyright or licence line, or a linter
+  directive at the top of a file is no longer taken for its summary; the first
+  line that describes the file is. The other adapters already did this. A
+  new PHP file whose header holds nothing else is now refused by `--gate`
+  with "no summary".
+- A label followed by a description without spaces, as in Japanese
+  (`概要: 注文一覧を出力する`), or a label that announces a description
+  (`Module: orders`, `Summary: orders`) is taken for the summary, in every
+  language. Such a line was skipped as if it were a linter directive, so more
+  files may now have a summary.
+- `--check --files ...` says, when the two differ, that only the named files
+  were compared with the whole document. Used with an index of the whole
+  repository it is always out of date, with every other file "removed", and
+  the only advice was to regenerate. An index written with the same `--files`
+  and `--write` is still checked as before.
 - `--files` now names, on standard error, each requested path that is not a
   file under the root, as `--gate` already did. It used to drop them
   silently and report `Coverage: 0/0 analyzed`. The exit code is unchanged.

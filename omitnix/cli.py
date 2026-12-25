@@ -32,12 +32,13 @@ size, and it must not be reported as the smaller, well-understood failure.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 from pathlib import Path
 
 from . import __version__
-from .analyze import analyze_file, build_report
+from .analyze import TOOL, analyze_file, build_report, sql_parser
 from .config import Config, load_config
 from .errors import OmitnixError
 from .gate import new_files, run_gate
@@ -51,8 +52,10 @@ from .schema import load_schema_tables
 from .workspace import (
     WORKSPACE_OUTPUT_DIR,
     DeploymentStatus,
+    answers_this_run_lost,
     default_jobs,
     discover_repositories,
+    install_hint,
     run_workspace,
     survey_workspace,
     write_workspace_documents,
@@ -344,7 +347,14 @@ def _run_print(args: argparse.Namespace, out, err) -> int:
     in_scope = frozenset(discover_files(config))
 
     record = analyze_file(rel, adapter_set, config, schema_tables, in_scope)
-    print(json.dumps(record.to_json(), indent=2, ensure_ascii=False), file=out)
+    text = json.dumps(record.to_json(), indent=2, ensure_ascii=False)
+    try:
+        text.encode(getattr(out, "encoding", None) or "utf-8")
+    except UnicodeEncodeError:
+        # A pipe on Windows takes the machine's code page. The characters it lacks are
+        # written as JSON escapes, which read back to the same record.
+        text = json.dumps(record.to_json(), indent=2)
+    print(text, file=out)
     if record.status is Status.UNKNOWN and config.fail_on_unknown:
         return EXIT_UNKNOWN
     return EXIT_OK
@@ -579,9 +589,12 @@ def _report_unclaimed(report, err) -> None:
     print(f"  {listed}", file=err)
 
 
-def _run_check(report, config, out, err) -> int:
+def _run_check(report, config, out, err, *, partial: bool = False) -> int:
     fresh_payload = payload_for_check(to_payload(report))
     differences: list[str] = []
+    stored_tool: str | None = None
+    stored_parser: str | None = None
+    advice = "regenerate with: omitnix"
 
     json_path = config.json_path
     if not json_path.is_file():
@@ -603,12 +616,41 @@ def _run_check(report, config, out, err) -> int:
                     differences.extend(
                         _describe_json_difference(stored_payload, fresh_payload)
                     )
+                    stored_tool = (stored.get("generated") or {}).get("tool")
+                    stored_parser = (stored.get("generated") or {}).get("sql_parser")
+                    # A machine without the parsers reads less than the index holds, and
+                    # regenerating there would replace it with what little was read.
+                    advice = (
+                        install_hint(reason for _, reason in answers_this_run_lost(stored, report))
+                        or advice
+                    )
 
     if differences:
         print("omitnix: generated document is out of date", file=err)
         for line in differences:
             print(f"  {line}", file=err)
-        print("  regenerate with: omitnix", file=err)
+        if stored_tool and stored_tool != TOOL:
+            print(
+                f"  the document was written by {stored_tool} and this is {TOOL}; two "
+                "versions can read the same source differently",
+                file=err,
+            )
+        parser = sql_parser()
+        if stored_parser and parser and stored_parser != parser:
+            print(
+                f"  the document read its SQL with {stored_parser} and this run with {parser}; "
+                "two versions can read the same statement differently",
+                file=err,
+            )
+        if partial and stored_tool is not None:
+            # An index of the whole repository always differs from a part of it, and
+            # being told only to regenerate would condemn an index that is current.
+            print(
+                "  only the files given with --files were compared with the whole document; "
+                "to check an index of the whole repository, leave --files out",
+                file=err,
+            )
+        print(f"  {advice}", file=err)
         return EXIT_STALE
 
     # Being current is not the same as being complete, so whatever was not analyzed is
@@ -659,7 +701,13 @@ def _describe_json_difference(stored: dict, fresh: dict) -> list[str]:
 
 
 def main(argv: list[str] | None = None, out=None, err=None) -> int:
-    out = out or sys.stdout
+    if out is None:
+        out = sys.stdout
+        if isinstance(out, io.TextIOWrapper):
+            # Python writes to a pipe in the machine's code page on Windows, and a path
+            # that page cannot show must not end a run whose work is done. The same
+            # treatment stderr already gets.
+            out.reconfigure(errors="backslashreplace")
     err = err or sys.stderr
     args = _build_parser().parse_args(argv)
 
@@ -733,7 +781,7 @@ def main(argv: list[str] | None = None, out=None, err=None) -> int:
             )
 
     if args.check:
-        return _run_check(report, config, out, err)
+        return _run_check(report, config, out, err, partial=bool(args.files))
 
     wrote: list[Path] = []
     if args.files and not args.write:

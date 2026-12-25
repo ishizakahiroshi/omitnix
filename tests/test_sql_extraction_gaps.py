@@ -186,3 +186,140 @@ def test_a_hole_after_whitespace_leaves_the_table_name_alone(tmp_path: Path) -> 
     )
     assert tables(result) == {"orders"}
     assert DYNAMIC_TABLE_NAME not in codes(result)
+
+
+# --- an escape written in the source is the character it stands for ---------------
+
+
+@pytest.mark.parametrize(
+    ("module", "rel", "text"),
+    [
+        ("python", "a.py", 'cur.execute("SELECT id\\nFROM orders\\nWHERE id = 1")\n'),
+        (
+            "python",
+            "b.py",
+            'cur.execute("SELECT id\\n"\n            "FROM orders\\tWHERE id = 1")\n',
+        ),
+        (
+            "go",
+            "a.go",
+            'package a\n\nfunc f() { db.Query("SELECT id\\nFROM orders\\nWHERE id = 1") }\n',
+        ),
+        (
+            "rust",
+            "a.rs",
+            'fn f(c: &Connection) { c.query("SELECT id\\nFROM orders\\nWHERE id = 1"); }\n',
+        ),
+        (
+            "rust",
+            "b.rs",
+            'fn f(c: &Connection) { c.query("SELECT id FROM orders \\\n    WHERE id = 1"); }\n',
+        ),
+        ("tsjs", "a.ts", 'db.query("SELECT id\\nFROM orders\\nWHERE id = 1");\n'),
+        ("tsjs", "b.ts", "db.query(`SELECT id\\nFROM orders\\nWHERE id = 1`);\n"),
+        ("php", "a.php", '<?php\n$db->query("SELECT id\\nFROM orders\\nWHERE id = 1");\n'),
+        ("php", "b.php", "<?php\n$db->query('SELECT id FROM orders WHERE name = \\'x\\'');\n"),
+    ],
+)
+def test_an_escape_does_not_hide_the_statement_around_it(
+    tmp_path: Path, module: str, rel: str, text: str
+) -> None:
+    r"""``"SELECT id\nFROM orders"`` used to reach the SQL reader with a backslash and an
+    ``n`` in it. ``nFROM`` is not the word FROM, so the string was not recognised as SQL
+    and the file was ``analyzed`` with no tables and no reason."""
+    result = analyze(tmp_path, module, rel, text)
+    assert tables(result) == {"orders"}
+    assert codes(result) == set()
+
+
+def test_a_raw_string_keeps_its_backslash(tmp_path: Path) -> None:
+    result = analyze(
+        tmp_path,
+        "python",
+        "a.py",
+        "cur.execute(r\"SELECT id FROM orders WHERE name REGEXP '^\\d+$'\")\n",
+    )
+    assert tables(result) == {"orders"}
+
+
+@pytest.mark.parametrize(
+    ("written", "meant"),
+    [
+        ("\\n", "\n"),
+        ("\\'", "'"),
+        ("\\\\", "\\"),
+        ("\\$", "$"),
+        ("\\\n", ""),
+        ("\\x41", "A"),
+        ("\\u0041", "A"),
+        ("\\u{41}", "A"),
+        ("\\101", "A"),
+        # Half of a surrogate pair is not a character, and an unknown name is not ours to
+        # look up: both stay as written.
+        ("\\ud83d", "\\ud83d"),
+        ("\\N{BULLET}", "\\N{BULLET}"),
+        ("\\u{99999999}", "\\u{99999999}"),
+    ],
+)
+def test_unescape(written: str, meant: str) -> None:
+    from omitnix.adapters._extract import unescape
+
+    assert unescape(written) == meant
+
+
+# --- a comment in front of a statement is not a reason to miss it -----------------
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "/* orders_list */ SELECT id FROM orders WHERE id = 1",
+        "\n-- the active ones\nSELECT id FROM orders WHERE id = 1\n",
+        "/*+ hint */ /* two */ update orders set paid = 1 where id = 1",
+        "# orders_list\nSELECT id FROM orders WHERE id = 1",
+    ],
+)
+def test_a_statement_behind_a_comment_is_read(tmp_path: Path, sql: str) -> None:
+    result = analyze(tmp_path, "python", "a.py", f'cur.execute("""{sql}""")\n')
+    assert tables(result) == {"orders"}
+
+
+@pytest.mark.parametrize("name", ["orders", "`orders`"])
+def test_a_backslash_named_as_the_escape_character_is_read(tmp_path: Path, name: str) -> None:
+    """MySQL takes the backslash in ``ESCAPE '\\'`` for the start of an escape. SQLite does
+    not, and allows backticks as well, so a statement written for it needs its own try."""
+    result = analyze(
+        tmp_path,
+        "php",
+        "a.php",
+        f"<?php\n$db->query(\"SELECT id FROM {name} WHERE b LIKE ? ESCAPE '\\\\' LIMIT 1\");\n",
+    )
+    assert tables(result) == {"orders"}
+    assert codes(result) == set()
+
+
+def test_a_commented_out_statement_is_not_read(tmp_path: Path) -> None:
+    result = analyze(
+        tmp_path, "python", "a.py", 'x = "/* SELECT id FROM orders WHERE id = 1 */ done"\n'
+    )
+    assert tables(result) == set()
+
+
+# --- a long column list is still one statement ------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT " + ", ".join(f"o.column_{n}" for n in range(80)) + " FROM orders o",
+        "select " + ", ".join(f"o.column_{n}" for n in range(80)) + " from orders o where 1 = 1",
+        "WITH recent (" + ", ".join(f"column_{n}" for n in range(80)) + ") AS "
+        "(SELECT * FROM orders) SELECT 1 FROM recent",
+    ],
+)
+def test_the_length_of_a_column_list_does_not_hide_the_statement(
+    tmp_path: Path, sql: str
+) -> None:
+    """The word FROM was looked for in the first 600 characters only. A statement that
+    names enough columns was taken for prose, and the file read as touching no table."""
+    assert tables(analyze(tmp_path, "python", "a.py", f'cur.execute("{sql}")\n')) == {"orders"}

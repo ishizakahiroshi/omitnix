@@ -24,10 +24,7 @@ to prevent -- so those are reported as ``sql_unsupported`` and the file becomes
 
 from __future__ import annotations
 
-import contextlib
-import logging
 import re
-from collections.abc import Iterator
 
 from ..model import Capability
 from ._extract import (
@@ -49,24 +46,6 @@ EXTRA = "sql"
 #: sqlglot refused. Applied to a *copy* used for the emptiness test only -- the text
 #: handed to sqlglot is always the original.
 _COMMENTS = re.compile(r"(?s:/\*.*?\*/)|^[ \t]*(?:--|#)[^\n]*", re.MULTILINE)
-
-
-@contextlib.contextmanager
-def _quiet_sqlglot() -> Iterator[None]:
-    """Silence sqlglot's per-statement fallback warnings for the duration of one file.
-
-    sqlglot logs a warning every time it falls back to an opaque command. A repository of
-    vendor SQL would print thousands of them and bury this tool's own output. Nothing is
-    lost by silencing them: the same fallbacks are counted and reported as
-    ``sql_unsupported``, which is a finding in the document rather than a line in a log.
-    """
-    logger = logging.getLogger("sqlglot")
-    previous = logger.level
-    logger.setLevel(logging.ERROR)
-    try:
-        yield
-    finally:
-        logger.setLevel(previous)
 
 
 def _has_statement(chunk: str) -> bool:
@@ -112,8 +91,7 @@ class SqlAdapter(Adapter):
         findings = Findings()
 
         try:
-            with _quiet_sqlglot():
-                self._read(request.text, findings)
+            self._read(request.text, findings)
         except ImportError as exc:
             # Same contract as a missing grammar: counted, and the run still fails.
             return AnalysisResult.unknown(

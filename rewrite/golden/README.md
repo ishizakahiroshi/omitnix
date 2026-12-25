@@ -39,8 +39,8 @@ To compare two documents directly: `python rewrite/tools/compare_index.py EXPECT
 For every case: the exit status; standard output and standard error, line for line, after
 machine paths are replaced by `<ROOT>` and `<OUT>` and backslashes after them by `/`
 (`case.json` can narrow this with `"streams"`); and each document listed in `artifacts`,
-by `compare_index.py`, which ignores only `generated.commit`, `generated.dirty` and
-`generated.tool` (and in a workspace document the time, the job count, the workspace path
+by `compare_index.py`, which ignores only `generated.commit`, `generated.dirty`,
+`generated.tool` and `generated.sql_parser` (and in a workspace document the time, the job count, the workspace path
 and the written document paths). Everything else must be equal: counts, the order of the
 files and tables, the order of the keys, and how the file is written (two-space indent, no
 ASCII escaping, a trailing newline, LF line ends).

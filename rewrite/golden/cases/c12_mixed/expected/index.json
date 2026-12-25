@@ -251,7 +251,7 @@
       "status": "unknown",
       "fields": {},
       "unresolved": [],
-      "reason": "tree-sitter reported a syntax error, so the file was not analyzed. Anything read from a partial parse would be a guess."
+      "reason": "tree-sitter reported a syntax error at line 5, column 21, so the file was not analyzed. Anything read from a partial parse would be a guess."
     },
     {
       "path": "src/go/export.go",
@@ -563,7 +563,7 @@
       "status": "unknown",
       "fields": {},
       "unresolved": [],
-      "reason": "tree-sitter reported a syntax error, so the file was not analyzed. Anything read from a partial parse would be a guess."
+      "reason": "tree-sitter reported a syntax error at line 7, column 13, so the file was not analyzed. Anything read from a partial parse would be a guess."
     },
     {
       "path": "src/html/templated.html",
@@ -1249,7 +1249,7 @@
       "status": "unknown",
       "fields": {},
       "unresolved": [],
-      "reason": "tree-sitter reported a syntax error, so the file was not analyzed. Anything read from a partial parse would be a guess."
+      "reason": "tree-sitter reported a syntax error at line 4, column 1, so the file was not analyzed. Anything read from a partial parse would be a guess."
     },
     {
       "path": "src/python/client.pyi",
@@ -1510,7 +1510,7 @@
       "status": "unknown",
       "fields": {},
       "unresolved": [],
-      "reason": "tree-sitter reported a syntax error, so the file was not analyzed. Anything read from a partial parse would be a guess."
+      "reason": "tree-sitter reported a syntax error at line 3, column 20, so the file was not analyzed. Anything read from a partial parse would be a guess."
     },
     {
       "path": "src/rust/builder.rs",
@@ -1989,7 +1989,7 @@
       "status": "unknown",
       "fields": {},
       "unresolved": [],
-      "reason": "tree-sitter reported a syntax error, so the file was not analyzed. Anything read from a partial parse would be a guess."
+      "reason": "tree-sitter reported a syntax error at line 3, column 1, so the file was not analyzed. Anything read from a partial parse would be a guess."
     },
     {
       "path": "src/tsjs/client.cjs",

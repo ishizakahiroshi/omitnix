@@ -28,7 +28,7 @@ pip install --upgrade "omitnix[all]"   # 更新するとき
 - ファイル単位の索引（機能概要・認証・認可の確認・読むテーブル・書くテーブル）
 - テーブルから、それを触っているファイルへの逆引き
 
-データベースには接続しません。スキーマが要るときは、別のツールが出力した JSON を読みます。その JSON（`.omitnix.yaml` の `schema_snapshot`）はリポジトリの中のファイルでなければならず、外へ出るパスやリンクは設定の誤りになります。
+データベースには接続しません。スキーマが要るときは、別のツールが出力した JSON を読みます。その JSON（`.omitnix.yaml` の `schema_snapshot`）はリポジトリの中のファイルでなければならず、外へ出るパスやリンクは設定の誤りになります。JSON のテーブル名にスキーマ名が付いているとき（`public.orders`）は、`orders` で終わる名前がその JSON に 1 つしか無ければ、ソースの `orders` と同じテーブルとして扱い、一覧には `orders` と出します。2 つのスキーマに同じ名前があるときは、分けたまま出します。
 
 以前は同じ事実を人が読む形にした `.omitnix/index.md` も書いていましたが、2026-09 に廃止しました。
 別のツール（[OpenWiki](https://github.com/langchain-ai/openwiki)）が `index.json` を読んで
@@ -143,7 +143,7 @@ Coverage: 202/255 analyzed, 8 unresolved, 0 unknown, 45 unclaimed
 
 ```json
 {
-  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix", "partial": false, "tracked_only": true },
+  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix 0.1.4", "sql_parser": "sqlglot 30.18.0", "partial": false, "tracked_only": true },
   "coverage": { "discovered": 255, "analyzed": 202, "unresolved": 8, "unknown": 0, "unclaimed": 45 }
 }
 ```
@@ -265,6 +265,11 @@ omitnix --workspace ~/code    # ディレクトリ配下の全 git リポジト�
 
 `--check` は目録を比べ、`generated` の大半（コミット、dirty 旗）は比べません。
 コミットが進んだというだけで失敗しないようにするためです。`generated.tracked_only` は比べます。
+`omitnix` の版が違うと、同じソースでも読み取る内容が変わることがあります。
+索引を作る場所と確かめる場所には同じ版を入れてください。
+版が違っていて生成物も古いときは、`--check` が両方の版を表示します。
+SQL を読む部品の sqlglot も同じです。入れるたびにいちばん新しい版が入るので、版を `generated.sql_parser` に記録します
+（入っていなければ `null`）。比較には使わず、生成物が古く、版も違うときに両方を表示します。
 
 ### 全量実行が何を発見するか、そして既定を変えた理由
 
@@ -674,6 +679,11 @@ HTML が他に何も報告しないアダプタを持つ価値がある理由で
 担当の無い拡張子は、それを持つすべてのリポジトリで誰かが除外設定を書くまで、実行を毎回落としました。
 アダプタの代わりが事務作業だったわけです。その方は直りました。
 だからこの段は、代わりに**何を報告するか**で存在価値を示す必要があります。
+
+プログラムの中の文字列は、SQL の文の書き出しになっているときに SQL として読みます。
+問い合わせのほか、`CREATE TABLE`・`ALTER TABLE`・`DROP TABLE` も読み、そのファイルはその表を「書く」と出ます。
+この 3 つは、大文字で書かれたものだけを読みます。同じ語はエラー文や説明にもよく出てきて、
+小文字では普通の文章と見分けられないからです。`.sql` ファイルは、大文字か小文字かに関係なく全体を読みます。
 
 Rust は、ソースにテキストとして書かれた SQL を読みます。マクロに渡した文字列も含みます。
 `concat!` は結合してから読みます。`format!` の穴や `+` でつなぎ込んだ値は、

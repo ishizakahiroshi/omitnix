@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from omitnix.errors import ConfigError
 from omitnix.globs import directory_is_pruned, glob_match, is_excluded, normalize
 
 
@@ -51,6 +52,43 @@ def test_directory_is_not_pruned_when_only_direct_children_are_excluded() -> Non
     # 'build/*' excludes direct children only, so the subtree must still be walked --
     # pruning it would drop files silently, which is the one thing this tool forbids.
     assert not directory_is_pruned(("build/*",), "build")
+    # Nor does it name the directories it finds there. Taken as naming them, everything
+    # below a direct child left the index with nothing said.
+    assert not directory_is_pruned(("build/*",), "build/sub")
+    assert not is_excluded(("build/*",), "build/sub/orders.flow")
+    assert not is_excluded(("*",), "api/orders.flow")
+    assert is_excluded(("build/*",), "build/orders.flow")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "path"),
+    [
+        ("gen", "gen/deep/a.flow"),
+        ("**/gen", "api/gen/a.flow"),
+        ("*.egg-info", "shop.egg-info/deep/a.flow"),
+        ("build-?", "build-1/a.flow"),
+        ("build/**", "build/sub/deep/a.flow"),
+        ("**", "api/orders.flow"),
+    ],
+)
+def test_a_pattern_that_names_a_directory_excludes_what_is_under_it(
+    pattern: str, path: str
+) -> None:
+    assert is_excluded((pattern,), path)
+
+
+def test_a_pattern_that_cannot_be_read_is_a_configuration_error() -> None:
+    """It comes from a repository's configuration, so it must not end a run in a
+    traceback with exit code 1, which means "a file was unknown"."""
+    with pytest.raises(ConfigError, match=r"\[z-a\]\.flow"):
+        glob_match("[z-a].flow", "a.flow")
+
+
+@pytest.mark.filterwarnings("error")
+def test_a_bracket_expression_holds_characters_and_nothing_else() -> None:
+    """``[[`` and ``&&`` may come to mean more to ``re``; here they are characters."""
+    assert glob_match("report_[[a].flow", "report_[.flow")
+    assert glob_match("report_[&&~~||a].flow", "report_&.flow")
 
 
 @pytest.mark.parametrize(
