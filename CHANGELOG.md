@@ -111,6 +111,10 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
     another host. It does not write through a link: a default output folder
     (`.omitnix-workspace`) that leads out of the workspace is an error, and
     so is a link inside the output folder that leads out of that folder.
+- An ordinary run on a repository that names no authentication or
+  authorization functions ends with one line on stderr: what was not looked
+  for, and which key of `.omitnix.yaml` to fill in. `--check`, `--gate`,
+  `--print`, stdout and the exit codes are unchanged.
 
 ### Fixed
 

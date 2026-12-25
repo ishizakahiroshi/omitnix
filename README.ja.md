@@ -210,6 +210,14 @@ sqlglot が解釈できなかった全文検索の句が 1 つあり、そこが
 何も確認していませんでした。`authorization_functions` が空だったので、探索対象が無かったのです。
 **何も探していない空リストは発見ではありません。** 今はそう書きます。
 門はずっと同じ区別をしていて、リポジトリが定義していない確認は、拒否ではなく飛ばします。
+ふつうの実行も、標準エラーの最後の 1 行で、何を探していないかと、どの設定に書けばよいかを言います。
+
+```
+omitnix: authentication and authorization were not looked for. List the names of your functions under
+authentication_functions and authorization_functions in .omitnix.yaml to have them looked for.
+```
+
+（実際は 1 行です。ここでは折り返しています。）両方の設定に名前を書けば出なくなります。終了コードは変わりません。
 
 ## 例
 

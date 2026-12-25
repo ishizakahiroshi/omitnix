@@ -1,0 +1,1 @@
+omitnix: authentication and authorization were not looked for. List the names of your functions under authentication_functions and authorization_functions in .omitnix.yaml to have them looked for.

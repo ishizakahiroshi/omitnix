@@ -148,7 +148,14 @@ Every per-file field — summary, authentication, authorization, tables read, ta
 | `value` | an ordinary result, including an empty list the adapter is confident is complete. | `{"state": "value", "value": [...]}` |
 | *(not a field state)* | the file itself was not analyzed. `fields` is `{}` and `reason` says why. `status` is `"unknown"` (an adapter claimed it and could not read it — counted under `coverage.unknown`, named on stderr, and the only one `fail_on_unknown` acts on) or `"unclaimed"` (no adapter claims the extension or the shebang interpreter — counted under `coverage.unclaimed` and reported by extension). | top-level `"status"` on the file record, plus `"reason"` |
 
-`not_configured` is the newest of them and exists because the tool got this wrong about itself. Pointed at a repository with no `.omitnix.yaml` on 2026-09-11, it reported `authorization: none_observed` for all 618 of its files — which reads as "618 files were checked and not one holds an authorization call". Nothing had been checked: `authorization_functions` was empty, so the search was for nothing. An empty list searched for nothing is not a finding, and it now says so. The gate has always made the same distinction, and skips a check the repository never defined rather than refusing the file.
+`not_configured` is the newest of them and exists because the tool got this wrong about itself. Pointed at a repository with no `.omitnix.yaml` on 2026-09-11, it reported `authorization: none_observed` for all 618 of its files — which reads as "618 files were checked and not one holds an authorization call". Nothing had been checked: `authorization_functions` was empty, so the search was for nothing. An empty list searched for nothing is not a finding, and it now says so. The gate has always made the same distinction, and skips a check the repository never defined rather than refusing the file. An ordinary run says it too, as the last line on stderr, with the keys to fill in:
+
+```
+omitnix: authentication and authorization were not looked for. List the names of your functions under
+authentication_functions and authorization_functions in .omitnix.yaml to have them looked for.
+```
+
+(One line; wrapped here.) It is gone once both keys hold a name, and it changes no exit code.
 
 This table used to be spelled out in prose at the top of the generated `index.md`. It moved here when that document was removed: the states themselves were never Markdown-only — they are `FieldState` values (`omitnix/model.py`) present in `index.json` on every run — only the words explaining them lived in the file that got deleted.
 

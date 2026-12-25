@@ -39,12 +39,12 @@ from pathlib import Path
 
 from . import __version__
 from .analyze import TOOL, analyze_file, build_report, sql_parser
-from .config import Config, load_config
+from .config import CONFIG_FILENAMES, Config, load_config, unconfigured_capabilities
 from .errors import OmitnixError
 from .gate import new_files, run_gate
 from .globs import normalize
 from .links import LinkCheck
-from .model import Status
+from .model import CONFIGURED_BY, Status
 from .output import write_document
 from .registry import build_adapter_set
 from .render import payload_for_check, render_json, stored_index_problem, to_payload
@@ -601,6 +601,26 @@ def _report_unclaimed(report, err) -> None:
     print(f"  {listed}", file=err)
 
 
+def _report_unconfigured(config: Config, err) -> None:
+    """Say which checks were not made at all, and what to write to have them made.
+
+    The index says so in every file record (``not_configured``), which somebody running
+    this for the first time has not opened yet.
+    """
+    unconfigured = unconfigured_capabilities(config)
+    names = [capability for capability in CONFIGURED_BY if capability in unconfigured]
+    if not names:
+        return
+    were, them = ("was", "it") if len(names) == 1 else ("were", "them")
+    source = config.source_path.name if config.source_path else CONFIG_FILENAMES[0]
+    print(
+        f"omitnix: {' and '.join(names)} {were} not looked for. List the names of your "
+        f"functions under {' and '.join(CONFIGURED_BY[name] for name in names)} in {source} "
+        f"to have {them} looked for.",
+        file=err,
+    )
+
+
 def _run_check(report, config, out, err, *, partial: bool = False) -> int:
     fresh_payload = payload_for_check(to_payload(report))
     differences: list[str] = []
@@ -819,6 +839,7 @@ def main(argv: list[str] | None = None, out=None, err=None) -> int:
         print(f"wrote {path}", file=out)
 
     _report_not_analyzed(report, config, err)
+    _report_unconfigured(config, err)
     if report.coverage.unknown and config.fail_on_unknown:
         return EXIT_UNKNOWN
 

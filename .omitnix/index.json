@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "e2ea1eb21997af1566a9aeed87dc8708d1f11705",
+    "commit": "0a69183e7b0c54340140f6b505541ac34a8527f9",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "sql_parser": "sqlglot 30.18.0",

@@ -115,6 +115,65 @@ def test_a_run_that_read_everything_says_nothing_about_the_table_list(
     assert "table list" not in err
 
 
+@pytest.mark.parametrize(
+    ("config", "said"),
+    [
+        (
+            None,
+            "omitnix: authentication and authorization were not looked for. List the names of "
+            "your functions under authentication_functions and authorization_functions in "
+            ".omitnix.yaml to have them looked for.",
+        ),
+        (
+            "authentication_functions: [require_session]\n",
+            "omitnix: authorization was not looked for. List the names of your functions under "
+            "authorization_functions in .omitnix.yaml to have it looked for.",
+        ),
+        (
+            "authentication_functions: []\nauthorization_functions: [apply_visibility_filter]\n",
+            "omitnix: authentication was not looked for. List the names of your functions under "
+            "authentication_functions in .omitnix.yaml to have it looked for.",
+        ),
+        (CONFIG_YAML, None),
+    ],
+)
+def test_a_run_ends_by_naming_the_checks_nobody_configured(
+    tmp_path: Path, with_test_adapters: None, config: str | None, said: str | None
+) -> None:
+    """Two columns nothing was looked for in read like two columns with nothing in them.
+
+    One line on stderr, last, and what to write to change it. The exit code and stdout do
+    not know about it, and neither do ``--check`` and ``--print``, whose output is consumed.
+    """
+    write_repo(tmp_path, {"api/orders_list.flow": ORDERS_FLOW, "docs/a.unheardof": "x"})
+    if config is not None:
+        write_repo(tmp_path, {".omitnix.yaml": config})
+
+    code, out, err = run(["--root", str(tmp_path)])
+    assert code == EXIT_OK
+    assert "not looked for" not in out
+    if said is None:
+        assert "not looked for" not in err
+    else:
+        assert err.splitlines()[-1] == said
+        assert err.count("not looked for") == 1
+
+    for options in (["--check"], ["--print", "api/orders_list.flow"]):
+        code, _, err = run(["--root", str(tmp_path), *options])
+        assert code == EXIT_OK
+        assert "not looked for" not in err
+
+
+def test_the_line_about_unconfigured_checks_names_the_file_that_was_read(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    root = write_repo(tmp_path / "repo", {"api/weird.flow": "unparsable: yes\n"})
+    shared = write_repo(tmp_path / "shared", {"mine.yaml": "fail_on_unknown: true\n"})
+    code, _, err = run(["--root", str(root), "--config", str(shared / "mine.yaml")])
+    assert code == EXIT_UNKNOWN
+    assert "authorization_functions in mine.yaml" in err.splitlines()[-1]
+
+
 WIDE_INCLUDE = "include:\n  - '**/*.flow'\n  - '**/*.unheardof'\n"
 
 #: A file the ``.flow`` adapter claims and cannot read. The failure half of "not
