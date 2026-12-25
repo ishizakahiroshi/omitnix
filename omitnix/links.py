@@ -95,6 +95,7 @@ def locate(root: Path, names: Iterable[str], known_as: tuple[Path, ...] = ()) ->
     # again, and the folders above the root are never looked at to find that out.
     above = 0
     links = 0
+    missing = False
     following: list[str] = []
     pending: list[str | None] = [*names][::-1]
     while pending:
@@ -123,7 +124,10 @@ def locate(root: Path, names: Iterable[str], known_as: tuple[Path, ...] = ()) ->
                 continue
             target, network = _target(current)
         except (OSError, ValueError):
-            return None
+            # Nothing to open, but ``resolve`` goes on past a name that is not there, and a
+            # ``..`` after it can still lead outside.
+            missing = True
+            continue
         if current in following:
             raise _Circle
         links += 1
@@ -145,6 +149,8 @@ def locate(root: Path, names: Iterable[str], known_as: tuple[Path, ...] = ()) ->
         pending.extend(reversed(target.parts))
     if above:
         raise LeadsOutside
+    if missing:
+        return None
     return Path(base + os.sep.join(here))
 
 

@@ -401,6 +401,24 @@ def test_a_folder_outside_is_not_listed(
     assert record.reason == f"{OUTSIDE}; no adapter claims '(no extension)'"
 
 
+def test_a_link_leaving_by_way_of_a_name_that_is_not_there_is_not_followed(
+    tmp_path: Path, with_test_adapters: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such a link opens nothing, and resolving it still walks on to where it points."""
+    write_repo(tmp_path / "elsewhere", {"x.flow": ORDERS_FLOW})
+    root = write_repo(tmp_path / "repo", {"api/a.flow": ORDERS_FLOW})
+    make_link(root / "api" / "leaves.flow", "gone/../../../elsewhere/x.flow")
+    config = load_config(root)
+    assert config.links().leads_outside("api/leaves.flow")
+    watch = Watch(monkeypatch, "/elsewhere")
+
+    record = build_report(config, tracked_only=False).file("api/leaves.flow")
+    assert record is not None and record.reason == OUTSIDE
+    assert cli("--root", str(root), "--files", "api/leaves.flow")[0] == EXIT_OK
+    assert cli("--root", str(root), "--print", "api/leaves.flow")[0] == EXIT_ERROR
+    assert watch.touched == []
+
+
 @on_windows
 def test_a_junction_leaving_the_repository_is_not_entered(
     tmp_path: Path, with_test_adapters: None, monkeypatch: pytest.MonkeyPatch
