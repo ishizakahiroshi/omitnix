@@ -238,6 +238,40 @@ def test_a_statement_that_shows_no_table_to_any_dialect_stays_unsupported(sql: s
     assert (reading.reads, reading.writes, reading.unsupported) == ((), (), 1)
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "REPLACE INTO orders SELECT id FROM customers",
+        "CALL close(1)",
+        "BEGIN REPLACE INTO orders SELECT id FROM customers; END",
+        "BEGIN SHOW COLUMNS FROM orders; END",
+    ],
+)
+def test_a_routine_with_a_statement_nobody_could_read_stays_unsupported(body: str) -> None:
+    """MySQL's dialect reads the routine and leaves the statement in it a command. Taken
+    for an answer, the file had no table and no reason."""
+    reading = read_sql(f"CREATE DEFINER=`app`@`%` PROCEDURE `nightly`() {body}")
+    assert (reading.reads, reading.writes, reading.unsupported) == ((), (), 1)
+
+
+@pytest.mark.parametrize(
+    ("body", "reads", "writes"),
+    [
+        ("TRUNCATE orders", set(), {"orders"}),
+        ("BEGIN DROP TABLE IF EXISTS orders; END", set(), {"orders"}),
+        ("BEGIN DROP INDEX by_name ON orders; END", set(), {"orders"}),
+        ("BEGIN ALTER TABLE orders DROP INDEX by_name; END", set(), {"orders"}),
+        ("CREATE TABLE recent LIKE orders", {"orders"}, {"recent"}),
+    ],
+)
+@pytest.mark.parametrize("definer", ["", "DEFINER=`app`@`%` "])
+def test_a_table_a_routine_makes_changes_or_drops_is_written(
+    definer: str, body: str, reads: set[str], writes: set[str]
+) -> None:
+    """Only a statement at the top was a write; the same one in a body was a read."""
+    assert roles(f"CREATE {definer}PROCEDURE nightly() {body}") == (reads, writes)
+
+
 def test_the_parser_does_not_print_its_own_warnings(caplog: pytest.LogCaptureFixture) -> None:
     """The fallback is reported as ``sql_unsupported``. Printed as well, one line per
     statement and with no file name, it buried the run's own output."""

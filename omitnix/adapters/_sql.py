@@ -234,8 +234,10 @@ def _mysql_reading(statement):
     statement is read again: MySQL takes a name in double quotes for a string, and would
     lose tables from the statements around it.
 
-    Taken only when it names a table. ``SHOW COLUMNS FROM orders`` is a statement MySQL's
-    dialect knows and whose table it does not give, and that has to stay unsupported.
+    Taken only when it names a table, and only when nothing in it is still opaque.
+    ``SHOW COLUMNS FROM orders`` is a statement MySQL's dialect knows and whose table it
+    does not give, and the body of a procedure can hold a command (``REPLACE INTO orders``)
+    under a statement that was read. Both have to stay unsupported.
     """
     import sqlglot
     from sqlglot import expressions as exp
@@ -247,7 +249,7 @@ def _mysql_reading(statement):
             again = sqlglot.parse(statement.sql(), read="mysql")
     except Exception:  # noqa: BLE001 - see _parse
         return None
-    if any(read is None or isinstance(read, exp.Command) for read in again):
+    if any(read is None or read.find(exp.Command, exp.Show) for read in again):
         return None
     return again if any(read.find(exp.Table) for read in again) else None
 
@@ -356,7 +358,8 @@ def _write_targets(statement, exp) -> set[int]:
     and so does the table a foreign key points at.
 
     The whole statement is searched, not only its top: ``WITH gone AS (DELETE FROM orders
-    ... RETURNING id) INSERT INTO ...`` changes two tables.
+    ... RETURNING id) INSERT INTO ...`` changes two tables, and the body of a procedure can
+    drop one.
     """
     targets: set[int] = set()
 
@@ -368,26 +371,29 @@ def _write_targets(statement, exp) -> set[int]:
         if table is not None:
             targets.add(id(table))
 
-    if isinstance(statement, exp.Create):
-        targets.add(id(_created_object(statement, exp)))
-        # CREATE TRIGGER ... ON orders changes what a write to orders does.
-        targets.update(
-            id(trigger.args.get("table")) for trigger in statement.find_all(exp.TriggerProperties)
-        )
-    elif isinstance(statement, exp.Alter):
-        targets.add(id(statement.this))
-        targets.update(id(rename.this) for rename in statement.find_all(exp.AlterRename))
-    elif isinstance(statement, exp.Copy):
-        # ``kind`` is True for COPY ... FROM, which loads the table.
-        if statement.args.get("kind") is True:
-            targets.update(id(table) for table in _tables_under(statement.this, exp))
-    elif isinstance(statement, exp.Drop | exp.TruncateTable):
-        targets.update(
-            id(table)
-            for key in _DDL_TARGET_ARGS
-            for table in _tables_under(statement.args.get(key), exp)
-        )
-        targets.add(id(_dropped_from(statement, exp)))
+    for change in statement.find_all(
+        exp.Create, exp.Alter, exp.Copy, exp.Drop, exp.TruncateTable
+    ):
+        if isinstance(change, exp.Create):
+            targets.add(id(_created_object(change, exp)))
+            # CREATE TRIGGER ... ON orders changes what a write to orders does.
+            targets.update(
+                id(trigger.args.get("table")) for trigger in change.find_all(exp.TriggerProperties)
+            )
+        elif isinstance(change, exp.Alter):
+            targets.add(id(change.this))
+            targets.update(id(rename.this) for rename in change.find_all(exp.AlterRename))
+        elif isinstance(change, exp.Copy):
+            # ``kind`` is True for COPY ... FROM, which loads the table.
+            if change.args.get("kind") is True:
+                targets.update(id(table) for table in _tables_under(change.this, exp))
+        else:
+            targets.update(
+                id(table)
+                for key in _DDL_TARGET_ARGS
+                for table in _tables_under(change.args.get(key), exp)
+            )
+            targets.add(id(_dropped_from(change, exp)))
 
     return targets
 
@@ -526,9 +532,11 @@ def read_sql(sql: str) -> SqlReading:
         named = list(statement.find_all(exp.Table))
         query_names = _query_names(statement, exp)
         scopes = _QueryScopes(exp)
-        dropped_from = _dropped_from(statement, exp)
-        if isinstance(dropped_from, exp.Identifier):
-            named.append(dropped_from)
+        named.extend(
+            table
+            for drop in statement.find_all(exp.Drop)
+            if isinstance(table := _dropped_from(drop, exp), exp.Identifier)
+        )
 
         for table in named:
             name = table.name

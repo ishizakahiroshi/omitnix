@@ -182,7 +182,9 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   it, `ALTER TABLE ... CHANGE`, `MODIFY` or `RENAME INDEX`, `TRUNCATE` with
   backticks. No table of a MySQL dump was in the index. What MySQL's reading
   does not give a table for (`SHOW COLUMNS FROM orders`, `LOCK TABLES`) is still
-  `sql_unsupported`.
+  `sql_unsupported`, and so is a routine with such a statement in its body.
+- A table that the body of a routine creates, alters, drops or truncates is a
+  write. `CREATE PROCEDURE ... TRUNCATE orders` used to read `orders`.
 - `CREATE TABLE` no longer lists the tables its foreign keys point at, or its
   `LIKE` source, as written. They are read, as they already were in
   `ALTER TABLE ... REFERENCES`. `MERGE INTO`, `COPY ... FROM`, the new name in

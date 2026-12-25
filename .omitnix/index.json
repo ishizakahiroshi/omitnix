@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "bcc62b1e621b5e0e6be00ac95e4e2f48ef90097d",
+    "commit": "3963102a5eb60dd95c332a8a6894c59fbe6ff7ea",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "sql_parser": "sqlglot 30.18.0",
@@ -3121,7 +3121,8 @@
             "customers",
             "order_copy",
             "order_items",
-            "orders"
+            "orders",
+            "recent"
           ]
         },
         "screen_to_api": {
@@ -3129,6 +3130,10 @@
         }
       },
       "unresolved": [
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: REPLACE INTO orders SELECT id FROM customers"
+        },
         {
           "code": "sql_unsupported",
           "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: REPLACE INTO settings (k) VALUES ('a')"
@@ -3386,10 +3391,13 @@
       "read_by": [
         "tests/test_extraction_cost.py"
       ],
-      "written_by": [],
+      "written_by": [
+        "tests/test_sql_table_roles.py"
+      ],
       "in_schema_snapshot": false,
       "unresolved_in": [
-        "tests/test_extraction_cost.py"
+        "tests/test_extraction_cost.py",
+        "tests/test_sql_table_roles.py"
       ]
     },
     {
@@ -3459,8 +3467,8 @@
       "tests/test_sql_extraction_gaps.py",
       "tests/test_sql_table_roles.py"
     ],
-    "unresolved_count": 22,
+    "unresolved_count": 23,
     "unknown_count": 0,
-    "note": "22 statements in 8 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "23 statements in 8 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }
