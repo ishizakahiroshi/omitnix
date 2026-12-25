@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "workspace",
   "generated": {
-    "tool": "omitnix 0.1.4",
+    "tool": "omitnix 0.2.0",
     "workspace": "<ROOT>",
     "jobs": 8,
     "seconds": 2.127,

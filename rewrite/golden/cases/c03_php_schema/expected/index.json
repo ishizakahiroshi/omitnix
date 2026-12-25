@@ -3,7 +3,8 @@
   "generated": {
     "commit": "348289643eecbeb9965667708b3442fa1e0867e4",
     "dirty": false,
-    "tool": "omitnix 0.1.4",
+    "tool": "omitnix 0.2.0",
+    "sql_parser": "sqlglot 30.18.0",
     "partial": false,
     "adapters": [
       {

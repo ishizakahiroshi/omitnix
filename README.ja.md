@@ -143,7 +143,7 @@ Coverage: 202/255 analyzed, 8 unresolved, 0 unknown, 45 unclaimed
 
 ```json
 {
-  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix 0.1.4", "sql_parser": "sqlglot 30.18.0", "partial": false, "tracked_only": true },
+  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix 0.2.0", "sql_parser": "sqlglot 30.18.0", "partial": false, "tracked_only": true },
   "coverage": { "discovered": 255, "analyzed": 202, "unresolved": 8, "unknown": 0, "unclaimed": 45 }
 }
 ```
