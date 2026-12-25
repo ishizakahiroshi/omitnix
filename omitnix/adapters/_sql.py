@@ -68,11 +68,13 @@ _DDL_SHAPE = re.compile(
     rf"""(?:
           CREATE\s++(?:OR\s++REPLACE\s++)?+
           (?:(?:GLOBAL|LOCAL|TEMP|TEMPORARY|UNLOGGED|EXTERNAL|VIRTUAL)\s++)*+
-          TABLE\s++(?:IF\s++NOT\s++EXISTS\s++)?+{_NAME}\s*+
-          (?:\(|(?:AS|LIKE)\b|USING\s++\w++\s*+(?:\(|;|\Z)|{PLACEHOLDER})
+          TABLE\s++(?:IF\s++NOT\s++EXISTS\s++)?+(?!AS\b){_NAME}\s*+
+          (?:\(|(?:AS|LIKE|SELECT)\b|WITH\s*+\(|PARTITION\s++OF\b
+             |USING\s++\w++\s*+(?:\(|;|\Z)|{PLACEHOLDER})
         | ALTER\s++TABLE\s++(?:IF\s++EXISTS\s++)?+(?:ONLY\s++)?+{_NAME}\s++
-          (?:ADD|ALTER|ATTACH|AUTO_INCREMENT|CHANGE|CONVERT|DETACH|DISABLE|DROP|ENABLE|ENGINE
-             |MODIFY|OWNER|RENAME|SET|{PLACEHOLDER})\b
+          (?:ADD|ALTER|ATTACH|AUTO_INCREMENT|CHANGE|CLUSTER|COMMENT|CONVERT|DETACH|DISABLE
+             |DROP|ENABLE|ENGINE|FORCE|INHERIT|MODIFY|NO|ORDER|OWNER|RENAME|REORGANIZE
+             |REPLICA|SET|TRUNCATE|VALIDATE|WITH|{PLACEHOLDER})\b
         | DROP\s++(?:TEMPORARY\s++)?+TABLE\s++(?:IF\s++EXISTS\s++)?+
           {_NAME}(?:\s*+,\s*+{_NAME})*+\s*+
           (?:CASCADE\b|RESTRICT\b|PURGE\b|{PLACEHOLDER}|;|--|/\*|\Z)

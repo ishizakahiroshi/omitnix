@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "ae52b80b3e17b555d18f4e9c3777854921796806",
+    "commit": "bcc62b1e621b5e0e6be00ac95e4e2f48ef90097d",
     "dirty": true,
     "tool": "omitnix 0.1.4",
     "sql_parser": "sqlglot 30.18.0",
@@ -3007,7 +3007,8 @@
         "reads": {
           "state": "value",
           "value": [
-            "orders"
+            "orders",
+            "payments"
           ]
         },
         "writes": {
@@ -3015,6 +3016,7 @@
           "value": [
             "orders",
             "payments",
+            "payments_2026",
             "receipts"
           ]
         },
@@ -3030,6 +3032,10 @@
         {
           "code": "sql_unsupported",
           "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: CREATE VIRTUAL TABLE orders USING fts5(note)"
+        },
+        {
+          "code": "sql_unsupported",
+          "detail": "sqlglot read this only as an opaque command, so its tables are not in this index: ALTER TABLE orders VALIDATE CONSTRAINT belongs"
         }
       ]
     },
@@ -3340,7 +3346,8 @@
     {
       "name": "payments",
       "read_by": [
-        "rewrite/truth/tools/make_synthetic.py"
+        "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py"
       ],
       "written_by": [
         "rewrite/truth/tools/make_synthetic.py",
@@ -3349,6 +3356,17 @@
       "in_schema_snapshot": false,
       "unresolved_in": [
         "rewrite/truth/tools/make_synthetic.py",
+        "tests/test_sql_ddl_in_source.py"
+      ]
+    },
+    {
+      "name": "payments_2026",
+      "read_by": [],
+      "written_by": [
+        "tests/test_sql_ddl_in_source.py"
+      ],
+      "in_schema_snapshot": false,
+      "unresolved_in": [
         "tests/test_sql_ddl_in_source.py"
       ]
     },
@@ -3441,8 +3459,8 @@
       "tests/test_sql_extraction_gaps.py",
       "tests/test_sql_table_roles.py"
     ],
-    "unresolved_count": 21,
+    "unresolved_count": 22,
     "unknown_count": 0,
-    "note": "21 statements in 8 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
+    "note": "22 statements in 8 files could not be read, so the table list may be incomplete: a table mentioned only there is missing from it entirely, and a table that is listed may be touched in more places than it names."
   }
 }

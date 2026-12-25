@@ -50,6 +50,13 @@ def test_a_table_made_or_changed_by_a_program_is_a_write(
         ("CREATE TABLE payments LIKE orders", {"payments", "orders"}),
         ("CREATE TABLE shop.payments (id INT)", {"payments"}),
         ('CREATE TABLE "payments" (id INT)', {"payments"}),
+        ("CREATE TABLE payments SELECT id FROM orders", {"payments", "orders"}),
+        ("CREATE TABLE payments WITH (fillfactor=70) AS SELECT id FROM orders",
+         {"payments", "orders"}),
+        ("CREATE TABLE payments_2026 PARTITION OF payments FOR VALUES FROM (1) TO (2)",
+         {"payments_2026", "payments"}),
+        ("ALTER TABLE [payments] WITH CHECK ADD CONSTRAINT c FOREIGN KEY (a) REFERENCES orders (a)",
+         {"payments", "orders"}),
         ("ALTER TABLE payments RENAME TO receipts", {"payments", "receipts"}),
         ("ALTER TABLE ONLY payments ADD CONSTRAINT p PRIMARY KEY (id)", {"payments"}),
         ("ALTER TABLE payments CHANGE note remark INT", {"payments"}),
@@ -76,6 +83,7 @@ def test_the_forms_a_program_writes(tmp_path, sql: str, expected: set[str]) -> N
         "DROP TABLE, CREATE TABLE and ALTER TABLE need the owner role",
         "ALTER TABLE statements add a column at a time",
         "ALTER TABLE cannot run inside a transaction",
+        "ALTER TABLE ADD COLUMN is not supported here",
         "DROP TABLE orders before running the import again",
         "Create table orders (one row per order)",
         "create table orders (id int)",
@@ -103,6 +111,7 @@ def test_a_table_name_chosen_at_run_time_is_reported(tmp_path) -> None:
     [
         ("CREATE TABLE orders (id INT", SQL_UNREADABLE),
         ("CREATE VIRTUAL TABLE orders USING fts5(note)", SQL_UNSUPPORTED),
+        ("ALTER TABLE orders VALIDATE CONSTRAINT belongs", SQL_UNSUPPORTED),
     ],
 )
 def test_a_statement_that_cannot_be_read_leaves_a_reason(tmp_path, sql: str, code: str) -> None:
