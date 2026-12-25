@@ -107,7 +107,7 @@ Coverage: 202/255 analyzed, 8 unresolved, 0 unknown, 45 unclaimed
 
 ```json
 {
-  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix", "partial": false, "tracked_only": true },
+  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix 0.1.4", "sql_parser": "sqlglot 30.18.0", "partial": false, "tracked_only": true },
   "coverage": { "discovered": 255, "analyzed": 202, "unresolved": 8, "unknown": 0, "unclaimed": 45 }
 }
 ```
@@ -204,7 +204,9 @@ overwrite the full index with a slice of it. Pass `--write` if that is what you 
 `--check` compares the inventory, not most of the `generated` block (commit, dirty flag), so it does not fail merely
 because the commit moved on. It does compare `generated.tracked_only` — see below. Two versions of `omitnix` can read
 the same source differently, so install the same version wherever the index is written and checked; when they differ and
-the document is out of date, `--check` names both.
+the document is out of date, `--check` names both. The same goes for sqlglot, the parser that reads the SQL. A new
+install gets its newest version, so two machines can differ. The version is recorded in `generated.sql_parser` (`null`
+when it is not installed) and is not compared; when it differs and the document is out of date, `--check` names both.
 
 ### What a full run discovers, and why the default changed
 

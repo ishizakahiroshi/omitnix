@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import stat
 from functools import lru_cache
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from . import __version__
@@ -61,7 +62,16 @@ from .schema import load_schema_tables, snapshot_name
 
 TOOL = f"omitnix {__version__}"
 
-__all__ = ["build_report", "assemble_report", "analyze_file"]
+__all__ = ["build_report", "assemble_report", "analyze_file", "sql_parser"]
+
+
+@lru_cache(maxsize=1)
+def sql_parser() -> str | None:
+    """The SQL parser this run has, named the way :data:`TOOL` names this tool."""
+    try:
+        return f"sqlglot {version('sqlglot')}"
+    except PackageNotFoundError:
+        return None
 
 
 @lru_cache(maxsize=64)
@@ -528,6 +538,7 @@ def assemble_report(
         # state is unknown too, whatever ``git status`` happens to print.
         dirty=working_tree_is_dirty(config.root) if commit is not None else None,
         tool=TOOL,
+        sql_parser=sql_parser(),
         partial=partial,
         adapters=adapter_set.info(),
         tracked_only=tracked_only,

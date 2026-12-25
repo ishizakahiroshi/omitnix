@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .analyze import TOOL, analyze_file, build_report
+from .analyze import TOOL, analyze_file, build_report, sql_parser
 from .config import Config, load_config
 from .errors import OmitnixError
 from .gate import new_files, run_gate
@@ -593,6 +593,7 @@ def _run_check(report, config, out, err, *, partial: bool = False) -> int:
     fresh_payload = payload_for_check(to_payload(report))
     differences: list[str] = []
     stored_tool: str | None = None
+    stored_parser: str | None = None
     advice = "regenerate with: omitnix"
 
     json_path = config.json_path
@@ -616,6 +617,7 @@ def _run_check(report, config, out, err, *, partial: bool = False) -> int:
                         _describe_json_difference(stored_payload, fresh_payload)
                     )
                     stored_tool = (stored.get("generated") or {}).get("tool")
+                    stored_parser = (stored.get("generated") or {}).get("sql_parser")
                     # A machine without the parsers reads less than the index holds, and
                     # regenerating there would replace it with what little was read.
                     advice = (
@@ -631,6 +633,13 @@ def _run_check(report, config, out, err, *, partial: bool = False) -> int:
             print(
                 f"  the document was written by {stored_tool} and this is {TOOL}; two "
                 "versions can read the same source differently",
+                file=err,
+            )
+        parser = sql_parser()
+        if stored_parser and parser and stored_parser != parser:
+            print(
+                f"  the document read its SQL with {stored_parser} and this run with {parser}; "
+                "two versions can read the same statement differently",
                 file=err,
             )
         if partial and stored_tool is not None:

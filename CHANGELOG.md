@@ -220,6 +220,12 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   another version of `omitnix`, naming both. Two versions can read the same
   source differently, and "regenerate" alone sent the reader looking for a
   change nobody made.
+- `index.json` records the SQL parser that read the source, with its version, in
+  `generated.sql_parser` (`null` when it is not installed). When the document
+  is out of date and the versions differ, `--check` names both: the same
+  `omitnix` with another sqlglot can list other tables. The field is not
+  compared, so an index without it, or with another version, is not out of
+  date for that.
 - `--check` on a machine without the parsers names the extra to install
   instead of saying to regenerate, which there would have replaced the index
   with a nearly empty one. `--workspace --status` already did. The exit code

@@ -13,6 +13,7 @@ the 95 lines naming Markdown files one by one do not.
 
 from __future__ import annotations
 
+import importlib.metadata
 import io
 import json
 import os
@@ -358,6 +359,39 @@ def test_check_says_when_another_version_wrote_the_index(
     document["generated"]["tool"] = f"omitnix {__version__}"
     index.write_text(json.dumps(document), encoding="utf-8")
     assert "written by" not in run(["--root", str(root), "--check"])[2]
+
+
+def test_check_says_when_another_sql_parser_wrote_the_index(
+    tmp_path: Path, with_test_adapters: None
+) -> None:
+    """The same omitnix with another sqlglot can name other tables, and an install takes
+    the newest sqlglot, so two machines differ without anybody changing the source."""
+    pytest.importorskip("sqlglot")
+    version = importlib.metadata.version("sqlglot")
+    root = clean_repo(tmp_path)
+    assert run(["--root", str(root)])[0] == EXIT_OK
+    index = root / ".omitnix" / "index.json"
+    document = json.loads(index.read_text(encoding="utf-8"))
+    assert document["generated"]["sql_parser"] == f"sqlglot {version}"
+
+    # Only an explanation: on its own it is not a difference.
+    document["generated"]["sql_parser"] = "sqlglot 0.0.1"
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert run(["--root", str(root), "--check"])[0] == EXIT_OK
+
+    document["coverage"]["analyzed"] += 1
+    index.write_text(json.dumps(document), encoding="utf-8")
+    code, _, err = run(["--root", str(root), "--check"])
+    assert code == EXIT_STALE
+    assert f"read its SQL with sqlglot 0.0.1 and this run with sqlglot {version}" in err
+
+    # An index from before the version was recorded, and one written by the same version.
+    del document["generated"]["sql_parser"]
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert "read its SQL" not in run(["--root", str(root), "--check"])[2]
+    document["generated"]["sql_parser"] = f"sqlglot {version}"
+    index.write_text(json.dumps(document), encoding="utf-8")
+    assert "read its SQL" not in run(["--root", str(root), "--check"])[2]
 
 
 def test_check_without_the_parsers_says_what_to_install_and_not_to_regenerate(

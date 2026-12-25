@@ -143,7 +143,7 @@ Coverage: 202/255 analyzed, 8 unresolved, 0 unknown, 45 unclaimed
 
 ```json
 {
-  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix", "partial": false, "tracked_only": true },
+  "generated": { "commit": "0123456", "dirty": false, "tool": "omitnix 0.1.4", "sql_parser": "sqlglot 30.18.0", "partial": false, "tracked_only": true },
   "coverage": { "discovered": 255, "analyzed": 202, "unresolved": 8, "unknown": 0, "unclaimed": 45 }
 }
 ```
@@ -268,6 +268,8 @@ omitnix --workspace ~/code    # ディレクトリ配下の全 git リポジト�
 `omitnix` の版が違うと、同じソースでも読み取る内容が変わることがあります。
 索引を作る場所と確かめる場所には同じ版を入れてください。
 版が違っていて生成物も古いときは、`--check` が両方の版を表示します。
+SQL を読む部品の sqlglot も同じです。入れるたびにいちばん新しい版が入るので、版を `generated.sql_parser` に記録します
+（入っていなければ `null`）。比較には使わず、生成物が古く、版も違うときに両方を表示します。
 
 ### 全量実行が何を発見するか、そして既定を変えた理由
 
