@@ -243,12 +243,12 @@ gate keeps seeing an untracked file that a full run no longer does.
 
 ### Links that lead out of the repository
 
-A repository decides where its links point, and following one is already an act: on Windows,
-asking whether a link to `\\host\share\x` is a file contacts that host and offers it your
-credentials. So `omitnix` reads every symbolic link and junction as text first, and one that
-leads out of the scanned repository is never followed. It is on the record by name, `unknown`
-or `unclaimed`, with the reason `path resolves outside the repository; not read` — also when
-it stands for a folder, or for nothing, because telling those apart would mean following it.
+A repository decides where its links point, and asking what is at the other end can already
+reach another machine. So `omitnix` reads every symbolic link and junction as text first, and
+one that leads out of the scanned repository is never followed. It is on the record by name,
+`unknown` or `unclaimed`, with the reason `path resolves outside the repository; not read` —
+also when it stands for a folder, or for nothing, because telling those apart would mean
+following it.
 To leave it out, exclude it: `shared` or `shared/**` both cover a link called `shared`.
 
 A `.omitnix.yaml` that leads outside is a configuration error rather than ignored, since its

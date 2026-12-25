@@ -89,11 +89,11 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   where nothing did, with the reason it was not read. A link to a file the
   run covers is read as before.
 - A link in the scanned repository that leads out of it is not followed at
-  all any more, not even to ask what is at the other end. On Windows that
-  question alone contacts the host a link to `\\host\share` names and offers
-  it your credentials. Every link is now read as text first, in every mode.
-  The record and its reason are the ones above; links that stay inside, and a
-  `--root` that is itself a link or on a share, work as before. What differs:
+  all any more, not even to ask what is at the other end, since asking can
+  already reach another machine. Every link is now read as text first, in
+  every mode. The record and its reason are the ones above; links that stay
+  inside, and a `--root` that is itself a link or on a share, work as before.
+  What differs:
   - A tracked link to a folder outside, or to nothing, is now recorded as
     well: it cannot be told from a link to a file without following it. It
     used to be left out, so the `index.json` of such a repository is stale
