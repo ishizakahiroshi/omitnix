@@ -395,6 +395,20 @@ def test_a_hook_can_ask_about_another_repository(
     assert gitmeta.commit_of(other) == expected
 
 
+def test_a_hook_of_an_ordinary_commit_can_ask_about_a_linked_worktree(
+    linked_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """There git says ``GIT_INDEX_FILE=.git/index`` and nothing else. The ``.git`` of a
+    linked worktree is a file, so the index named that way was read as an empty one."""
+    monkeypatch.setenv("GIT_INDEX_FILE", ".git/index")
+    main = linked_worktree.parent / "main"
+
+    assert gitmeta.tracked_files(main) == ("base.txt", "sub/old.txt")
+    assert gitmeta.tracked_files(main / "sub") == ("old.txt",)
+    assert gitmeta.tracked_files(linked_worktree) == ("base.txt", "sub/old.txt")
+    assert gitmeta.newly_added_files(linked_worktree) == frozenset()
+
+
 def test_the_index_a_partial_commit_prepared_is_still_the_one_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

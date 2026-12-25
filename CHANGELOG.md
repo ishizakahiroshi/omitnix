@@ -214,7 +214,9 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   at. git hands a hook the repository being committed through its environment,
   so in a linked worktree `--gate --root sub` took every file under `sub` for
   a new one, `--check --root sub` found no files, and `--workspace` read each
-  repository's file list out of the one being committed.
+  repository's file list out of the one being committed. A linked worktree or
+  a submodule asked about from the hook of an ordinary commit had no files at
+  all.
 - `--print` no longer ends in a traceback where the output cannot show a
   character of the record, which is the usual case for a pipe on Windows. The
   character is written as a JSON escape. A path the output cannot show, such

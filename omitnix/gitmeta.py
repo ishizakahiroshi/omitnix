@@ -74,8 +74,8 @@ _STAY_OUT_OF_SUBMODULES = ("--ignore-submodules=dirty",)
 _FILTER_COMMANDS = ("clean", "smudge", "process")
 
 
-def _git_dir_of(root: Path) -> str | None:
-    """The git directory of the working tree ``root`` is in, read from the disk.
+def _repository_on_disk(root: Path) -> tuple[str, str] | None:
+    """The top of the working tree ``root`` is in and its git directory, read from the disk.
 
     Only the ``.git`` entry is looked at. What a ``.git`` file points at is taken as text:
     the file may be part of an archive somebody else packed.
@@ -84,7 +84,7 @@ def _git_dir_of(root: Path) -> str | None:
     for folder in (resolved, *resolved.parents):
         entry = folder / ".git"
         if entry.is_dir():
-            return str(entry)
+            return str(folder), str(entry)
         if not entry.is_file():
             continue
         try:
@@ -93,7 +93,7 @@ def _git_dir_of(root: Path) -> str | None:
             return None
         if not first.startswith("gitdir:"):
             return None
-        return os.path.normpath(folder / first.removeprefix("gitdir:").strip())
+        return str(folder), os.path.normpath(folder / first.removeprefix("gitdir:").strip())
     return None
 
 
@@ -117,17 +117,19 @@ def _environment(root: Path) -> dict[str, str]:
         "GIT_DIR" in environment or "GIT_INDEX_FILE" in environment
     ):
         return environment
-    own = _git_dir_of(root)
-    if own is None:
+    found = _repository_on_disk(root)
+    if found is None:
         return environment
+    top, own = found
     environment.pop("GIT_DIR", None)
     environment.pop("GIT_COMMON_DIR", None)
     index = environment.get("GIT_INDEX_FILE", "")
-    if os.path.isabs(index):  # a relative one is read from the top of each repository
-        folder = os.path.dirname(index)
-        if os.path.isfile(os.path.join(folder, "HEAD")) and os.path.normcase(
-            os.path.realpath(folder)
-        ) != os.path.normcase(own):
+    if index:
+        # A relative one is read from the top of each repository. An ordinary commit says
+        # ``.git/index``, and in a linked worktree that ``.git`` is a file.
+        folder = os.path.dirname(os.path.join(top, index))
+        in_a_repository = os.path.isfile(folder) or os.path.isfile(os.path.join(folder, "HEAD"))
+        if in_a_repository and os.path.normcase(os.path.realpath(folder)) != os.path.normcase(own):
             del environment["GIT_INDEX_FILE"]
     return environment
 
