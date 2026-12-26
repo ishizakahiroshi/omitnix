@@ -1,2 +1,3 @@
 omitnix: 7 discovered file(s) are claimed by no adapter, so nothing tried to read them. They are counted, and each one is in the generated document by name:
   .dat x7
+omitnix: authentication and authorization were not looked for. List the names of your functions under authentication_functions and authorization_functions in .omitnix.yaml to have them looked for.

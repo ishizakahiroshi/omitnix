@@ -3,23 +3,31 @@
 Notable changes to `omitnix`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.2.0 — 2026-12-26
+
+After updating, run `omitnix` once in each repository that commits its
+`.omitnix/index.json`, and commit the result. An index written by 0.1.4 is out
+of date for this version, and one written by this version is out of date for
+0.1.4, so update the machines that share a repository together.
 
 ### Changed
 
 - A file with no extension is now claimed by the interpreter its first line
   names. A `tools/deploy` that starts `#!/bin/bash` is read by the `shell`
-  adapter, `#!/usr/bin/php` by `php`, `#!/usr/bin/env node` by `tsjs`, and the
-  matching `python`, `pwsh` and `powershell` forms by theirs; a shebang nobody
-  declares (`#!/usr/bin/perl`), or no shebang at all, still counts as
-  `unclaimed`. Where a name does carry an extension it routes exactly as
-  before — a `tricky.py` that opens `#!/bin/bash` is still Python. On a run
-  the difference is that `unclaimed` may drop and `analyzed`, `unresolved`
-  and `unknown` may rise, so a committed `index.json` or an exclusion list
-  built on the old counts will differ until regenerated; `--gate` also
-  reaches new executable scripts it used to pass over, and may refuse or
-  record as `unknown` a shebang file it never claimed before. Regenerating
-  is one `omitnix` run.
+  adapter, `#!/usr/bin/php` by `php`, `#!/usr/bin/env node` by `tsjs`, and
+  the matching `python`, `pwsh` and `powershell` forms by theirs. An option
+  `env` takes a value for (`-u HOME`, `-C DIR`, `--unset NAME`) is passed
+  over together with its value. A shebang nobody declares
+  (`#!/usr/bin/perl`), or no shebang at all, still counts as `unclaimed`,
+  and so does a first line longer than the 256 bytes that are read, which
+  says so in its reason. Where a name does carry an extension it routes
+  exactly as before — a `tricky.py` that opens `#!/bin/bash` is still
+  Python. On a run the difference is that `unclaimed` may drop and
+  `analyzed`, `unresolved` and `unknown` may rise, so a committed
+  `index.json` or an exclusion list built on the old counts will differ
+  until regenerated; `--gate` also reaches new executable scripts it used to
+  pass over, and may refuse or record as `unknown` a shebang file it never
+  claimed before. Regenerating is one `omitnix` run.
 - `schema_snapshot` in `.omitnix.yaml` must now name a file inside the
   repository. A network path (`//host/share/...` or `\\host\share\...`), an
   absolute path, a drive (`C:...`), a path rooted without a drive (`\x`)
@@ -81,13 +89,36 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   `DROP TABLE` (`DROP TABLE failed`) is still taken for the statement. Tables
   that tests create are listed as well; exclude the tests if they are not
   wanted.
-- A path that resolves outside the repository (a committed symbolic link
-  or junction), a link to a file the run does not cover (an excluded or
-  untracked file under another name), and a path that is not a regular
-  file (a named pipe, a device) are no longer opened. Each is still
-  counted, by name: `unknown` where an adapter claimed it, `unclaimed`
-  where nothing did, with the reason it was not read. A link to a file the
-  run covers is read as before.
+- A link in the scanned repository (a committed symbolic link, a junction) that
+  leads out of it is no longer followed, not even to ask what is at the other
+  end, since asking can already reach another machine. Every link is read as
+  text first, in every mode. A link to a file the run does not cover (an
+  excluded or untracked file under another name) and a path that is not a
+  regular file (a named pipe, a device) are not opened either. Each is still
+  counted, by name: `unknown` where an adapter claimed it, `unclaimed` where
+  nothing did, with the reason it was not read. A link to a file the run covers
+  is read as before, and a `--root` that is itself a link or on a share works as
+  before. What differs:
+  - A tracked link to a folder outside, or to nothing, is now recorded as
+    well: it cannot be told from a link to a file without following it. It
+    used to be left out. An exclusion of everything under the folder
+    (`shared/**`) covers the link `shared`.
+  - With `--all-files`, a junction leading outside is one record. The files
+    behind it used to be read and listed as the repository's own.
+  - A `.omitnix.yaml` that leads outside is a configuration error (exit 2).
+    Copy it into the repository, or name it with `--config`.
+  - An `index.json`, `CLAUDE.md` or `AGENTS.md` that leads outside is not
+    read: `--check` exits 3, and `--status` lists such an index as unreadable
+    and does not count such an instruction file.
+  - `--workspace` names a junction that leads out of the workspace on stderr
+    instead of entering it, and does not start git where `.git` is a link to
+    another host. It does not write through a link: a default output folder
+    (`.omitnix-workspace`) that leads out of the workspace is an error, and
+    so is a link inside the output folder that leads out of that folder.
+- An ordinary run on a repository that names no authentication or
+  authorization functions ends with one line on stderr: what was not looked
+  for, and which key of `.omitnix.yaml` to fill in. `--check`, `--gate`,
+  `--print`, stdout and the exit codes are unchanged.
 
 ### Fixed
 
@@ -114,6 +145,10 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 - python: a statement using the named parameter marker (`%(id)s`) is read.
   It used to be reported `sql_unreadable` and its tables were lost; `%s`
   was already read.
+- A syntax error past line 257 of a file could end the run with a crash of the
+  Python process and no message (exit code 3221225477 on Windows). It came from
+  a defect of tree-sitter 0.26.0, fixed in 0.26.1, which is now stepped around.
+  In 0.1.4 a PHP file could cause it.
 - go, rust, python, html, tsjs: a syntax error now names the line and column
   where it starts, as php already did.
 - `--gate` (and `--since`) on Windows with a non-UTF-8 code page: a
@@ -127,8 +162,9 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
 - A `.omitnix.yaml` that is not UTF-8 (for example saved as UTF-16 by a
   Windows shell), that has a key YAML reads as a number or a boolean
   (`1:`, `on:`), or that is nested deeper than the YAML reader can follow
-  is now a configuration error (exit 2) instead of a traceback. In `--workspace` and `--workspace --status`, it is reported
-  for that repository and the others still run.
+  is now a configuration error (exit 2) instead of a traceback. In
+  `--workspace` and `--workspace --status`, it is reported for that repository
+  and the others still run.
 - A `schema_snapshot` that is not UTF-8 or is nested deeper than the JSON
   reader can follow is now a configuration error naming the file, instead
   of a traceback.
@@ -142,9 +178,6 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   size. Some strings and comments could hold up a run or a `--gate` for
   minutes; they are now read in time proportional to their length, with the
   same results.
-- A long `UNION ALL` whose branches read the name a `WITH` gave to a query is
-  read in time proportional to its length. Six thousand branches took about 24
-  seconds. The tables found are the same.
 - A PHP statement sqlglot can only read as an opaque command
   (`REPLACE INTO ...`) is now `unresolved` with `sql_unsupported`, as it
   already was in the other adapters, instead of leaving the file `analyzed`
@@ -202,14 +235,6 @@ and the project follows [semantic versioning](https://semver.org/spec/v2.0.0.htm
   The changes to what is read as SQL, and to what counts as a table, can add
   tables and reasons to a committed `index.json` and take some out, so
   `--check` reports it out of date until it is regenerated.
-- A file with no extension whose first line passes `env` an option that
-  takes a value (`#!/usr/bin/env -u HOME php`, `-C DIR`, `-P PATH`,
-  `-a NAME`, `-L USER`, `-U USER`, `--unset NAME`, `--chdir DIR`,
-  `--argv0 NAME`, or a shortened `--chd DIR`) is now claimed by the program
-  after it instead of counting as `unclaimed` under the option's value. A
-  first line
-  longer than the 256 bytes read to find the interpreter no longer has a
-  cut-off word taken for one; it stays `unclaimed` and says why.
 - Run from a git hook, `omitnix` asks git about the repository it was pointed
   at. git hands a hook the repository being committed through its environment,
   so in a linked worktree `--gate --root sub` took every file under `sub` for

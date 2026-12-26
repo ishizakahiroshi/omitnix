@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
 
+from ..links import LinkCheck
 from ..model import Capability, Unresolved
 
 __all__ = ["Adapter", "AnalysisRequest", "AnalysisResult"]
@@ -68,6 +69,11 @@ class AnalysisRequest:
     #:
     #: ``None`` means the core stated no set. Every path in the core passes one.
     in_scope: frozenset[str] | None = None
+    #: Says whether a path leads out of the repository, from the text of the links on it.
+    #: An adapter that goes to another file asks this first
+    #: (:meth:`~omitnix.links.LinkCheck.path_leads_outside`): resolving a link to a network
+    #: share already connects to it. ``None`` means the core stated none.
+    links: LinkCheck | None = None
 
 
 @dataclass(slots=True)

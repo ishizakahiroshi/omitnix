@@ -81,7 +81,9 @@ class Parsed:
             if node.is_error or node.is_missing:
                 line_start = self.source.rfind(b"\n", 0, node.start_byte) + 1
                 prefix = self.source[line_start : node.start_byte]
-                return node.start_point.row + 1, len(prefix.decode("utf-8", "replace")) + 1
+                # By index: ``.row`` corrupts memory in tree-sitter 0.26.0, past row 256.
+                row = node.start_point[0]
+                return row + 1, len(prefix.decode("utf-8", "replace")) + 1
             stack.extend(reversed(node.children))
         return None
 

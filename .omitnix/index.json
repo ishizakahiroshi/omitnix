@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "4f1d17136127ef46b7ad8a6df45f9895dd8b137c",
+    "commit": "8d718bfa1fbbe726dccd3e4566e4e7878bbf191b",
     "dirty": true,
-    "tool": "omitnix 0.1.4",
+    "tool": "omitnix 0.2.0",
     "sql_parser": "sqlglot 30.18.0",
     "partial": false,
     "adapters": [
@@ -139,8 +139,8 @@
     "discovery_note": ""
   },
   "coverage": {
-    "discovered": 139,
-    "analyzed": 77,
+    "discovered": 141,
+    "analyzed": 79,
     "unresolved": 8,
     "unknown": 0,
     "unclaimed": 54,
@@ -1268,6 +1268,35 @@
         "summary": {
           "state": "value",
           "value": "Glob matching for include and exclude patterns."
+        },
+        "authentication": {
+          "state": "not_configured"
+        },
+        "authorization": {
+          "state": "not_configured"
+        },
+        "reads": {
+          "state": "none_observed",
+          "value": []
+        },
+        "writes": {
+          "state": "none_observed",
+          "value": []
+        },
+        "screen_to_api": {
+          "state": "out_of_scope"
+        }
+      },
+      "unresolved": []
+    },
+    {
+      "path": "omitnix/links.py",
+      "adapter": "python",
+      "status": "analyzed",
+      "fields": {
+        "summary": {
+          "state": "value",
+          "value": "Where a path of the scanned repository leads, found out without following it."
         },
         "authentication": {
           "state": "not_configured"
@@ -2801,6 +2830,35 @@
           "value": [
             "orders"
           ]
+        },
+        "writes": {
+          "state": "none_observed",
+          "value": []
+        },
+        "screen_to_api": {
+          "state": "out_of_scope"
+        }
+      },
+      "unresolved": []
+    },
+    {
+      "path": "tests/test_links_leading_outside.py",
+      "adapter": "python",
+      "status": "analyzed",
+      "fields": {
+        "summary": {
+          "state": "value",
+          "value": "A link that leads out of the repository is never followed, not even to look at it."
+        },
+        "authentication": {
+          "state": "not_configured"
+        },
+        "authorization": {
+          "state": "not_configured"
+        },
+        "reads": {
+          "state": "none_observed",
+          "value": []
         },
         "writes": {
           "state": "none_observed",

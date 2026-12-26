@@ -12,9 +12,12 @@ import tempfile
 from pathlib import Path
 
 from .errors import OmitnixError
+from .links import LinkCheck
 
 
-def write_document(path: Path, text: str, *, root: Path | None = None) -> None:
+def write_document(
+    path: Path, text: str, *, root: Path | None = None, known_as: tuple[Path, ...] = ()
+) -> None:
     """Write ``text`` to ``path``, refusing a destination that is a link or leaves ``root``.
 
     The text goes to a temporary file in the same directory and replaces the destination
@@ -24,6 +27,9 @@ def write_document(path: Path, text: str, *, root: Path | None = None) -> None:
     directory = path.parent
     if root is not None:
         resolved_root = root.resolve()
+        # Asked of the text of the links first: resolving one to a network share connects.
+        if LinkCheck(resolved_root, known_as).path_leads_outside(directory):
+            raise OmitnixError(f"{path}: output directory is outside {root}")
         resolved_dir = directory.resolve()
         if resolved_dir != resolved_root and resolved_root not in resolved_dir.parents:
             raise OmitnixError(f"{path}: output directory is outside {root}")

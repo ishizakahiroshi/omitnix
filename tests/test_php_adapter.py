@@ -7,9 +7,12 @@ fictional schema the rest of this repository already uses.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -503,6 +506,29 @@ def test_a_syntax_error_names_the_line_and_column_where_it_starts(tmp_path: Path
     assert reason.endswith(
         ", so the file was not analyzed. Anything read from a partial parse would be a guess."
     )
+
+
+def test_errors_far_down_many_files_do_not_end_the_run(tmp_path: Path) -> None:
+    """tree-sitter 0.26.0 gives back the row of a point without counting the reference.
+    Python keeps the integers up to 256 for good, so nothing happened near the top of a
+    file, and past it the process died of an access violation some files later. Run in a
+    process of its own, or the whole suite would go with it."""
+    for number in range(200):
+        (tmp_path / f"broken_{number:03}.php").write_text(
+            "<?php\n" + "$a = 1;\n" * (400 + number) + "function( {\n", encoding="utf-8"
+        )
+    completed = subprocess.run(
+        [sys.executable, "-m", "omitnix", "--root", str(tmp_path)],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+    )
+    assert completed.returncode == 0, completed.stderr[-400:]
+    index = json.loads((tmp_path / ".omitnix" / "index.json").read_text(encoding="utf-8"))
+    last = next(file for file in index["files"] if file["path"] == "broken_199.php")
+    assert "syntax error at line 601, column " in last["reason"]
 
 
 def test_the_syntax_error_reason_is_the_same_on_every_run(tmp_path: Path) -> None:

@@ -4,3 +4,4 @@ omitnix: 2 discovered file(s) have an adapter that could not read them. Each one
   src/py/broken.py: tree-sitter reported a syntax error at line 4, column 1, so the file was not analyzed. Anything read from a partial parse would be a guess.
 omitnix: 1 discovered file(s) are claimed by no adapter, so nothing tried to read them. They are counted, and each one is in the generated document by name:
   .json x1
+omitnix: authentication and authorization were not looked for. List the names of your functions under authentication_functions and authorization_functions in .omitnix.yaml to have them looked for.
