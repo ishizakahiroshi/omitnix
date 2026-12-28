@@ -100,7 +100,7 @@ def directory_is_pruned(exclude: tuple[str, ...], rel_dir: str) -> bool:
     if not rel_dir:
         return False
     for pattern in exclude:
-        pattern = normalize(pattern)
+        pattern = normalize(pattern).rstrip("/")
         if pattern.rpartition("/")[2] != "*" and glob_match(pattern, rel_dir):
             return True
         if pattern.endswith("/**") and glob_match(pattern[:-3], rel_dir):

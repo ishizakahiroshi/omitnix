@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from glob import escape
 from pathlib import Path
 
-from .config import Config
+from .config import Config, is_file_candidate
+from .errors import OmitnixError
 from .gitmeta import tracked_files
 from .globs import directory_is_pruned, glob_match, is_excluded, matches_any, normalize
 
@@ -23,6 +25,7 @@ __all__ = [
     "discover_repository_files",
     "Discovery",
     "RepoDiscovery",
+    "requested_file",
     "select_files",
     "SelectionResult",
 ]
@@ -30,7 +33,8 @@ __all__ = [
 
 def effective_exclude(config: Config) -> tuple[str, ...]:
     """Configured exclusions plus the tool's own output directory."""
-    own_output = f"{normalize(config.output_dir)}/**"
+    output = Path(normalize(config.output_dir)).as_posix()
+    own_output = "index.json" if output == "." else f"{escape(output)}/**"
     if own_output in config.exclude:
         return config.exclude
     return config.exclude + (own_output,)
@@ -68,7 +72,11 @@ def discover_with_stats(config: Config) -> Discovery:
     excluded_files = 0
     pruned_directories = 0
 
-    for dirpath, dirnames, filenames in os.walk(root):
+    def cannot_list(exc: OSError) -> None:
+        # An incomplete walk must not replace the index with a smaller one.
+        raise OmitnixError(f"could not list {exc.filename}: {exc.strerror or exc}") from exc
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=cannot_list):
         rel_dir = normalize(str(Path(dirpath).relative_to(root)))
         rel_dir = "" if rel_dir == "." else rel_dir
         kept_dirs: list[str] = []
@@ -151,7 +159,7 @@ def discover_repository_files(config: Config, *, tracked_only: bool = True) -> R
                 if not _is_included(config, exclude, rel):
                     excluded += 1
                     continue
-                if not (config.root / rel).is_file():
+                if not is_file_candidate(config.root / rel, source=True):
                     absent += 1
                     continue
                 kept.append(rel)
@@ -197,6 +205,18 @@ class SelectionResult(list[str]):
         self.missing = missing
 
 
+def requested_file(root: Path, raw: str) -> str | None:
+    """Resolve the parent, preserving the name that discovery and adapter routing see."""
+    path = root / raw
+    try:
+        # Keep the original containment check even though the record uses the alias.
+        path.resolve().relative_to(root)
+        relative = (path.parent.resolve() / path.name).relative_to(root)
+    except (OSError, RuntimeError) as exc:
+        raise OmitnixError(f"could not resolve requested file {raw}: {exc}") from exc
+    return normalize(str(relative)) if is_file_candidate(path, source=True) else None
+
+
 def select_files(config: Config, requested: list[str]) -> SelectionResult:
     """Filter an explicit file list (from a hook) through the same rules as a full run.
 
@@ -209,14 +229,11 @@ def select_files(config: Config, requested: list[str]) -> SelectionResult:
     skipped = 0
 
     for raw in requested:
-        candidate = Path(raw)
-        absolute = candidate if candidate.is_absolute() else config.root / candidate
         try:
-            rel = normalize(str(absolute.resolve().relative_to(config.root)))
+            rel = requested_file(config.root, raw)
         except ValueError:
-            missing.append(raw)
-            continue
-        if not absolute.is_file():
+            rel = None
+        if rel is None:
             missing.append(raw)
             continue
         if _is_included(config, exclude, rel):
