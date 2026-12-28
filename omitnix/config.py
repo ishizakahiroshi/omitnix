@@ -10,6 +10,7 @@ nothing is exactly how an exclusion quietly stops applying.
 
 from __future__ import annotations
 
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
@@ -242,9 +243,22 @@ def find_config_file(root: Path, links: LinkCheck) -> Path | None:
                 f"{candidate} leads outside the repository, so it was not read. "
                 "Copy the file into the repository, or name it with --config."
             )
-        if candidate.is_file():
+        if is_file_candidate(candidate):
             return candidate
     return None
+
+
+def is_file_candidate(path: Path, *, source: bool = False) -> bool:
+    """Distinguish a missing file from one whose metadata could not be read."""
+    try:
+        mode = path.stat().st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return source and path.is_symlink()  # a dangling link still has a name to count
+    except OSError:
+        # Let the reader report the failure. Path.is_file() hides it on Python 3.14.
+        return True
+    # Only source analysis records non-regular entries without opening them.
+    return not stat.S_ISDIR(mode) if source else stat.S_ISREG(mode)
 
 
 def load_config(root: Path, config_path: Path | None = None) -> Config:
@@ -254,15 +268,23 @@ def load_config(root: Path, config_path: Path | None = None) -> Config:
     tree minus the default exclusions. That matters because the tool has to run across
     many repositories without one being placed in each of them first.
     """
-    given, root = root, root.resolve()
-    if not root.is_dir():
+    given = root
+    try:
+        root = root.resolve()
+        # is_dir() can turn a failed metadata lookup into a simple False.
+        is_directory = stat.S_ISDIR(root.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        is_directory = False
+    except OSError as exc:
+        raise ConfigError(f"{root}: could not be read: {exc.strerror or exc}") from exc
+    if not is_directory:
         # Refused before anything is read or written: indexing a mistyped path would
         # create it and report an empty repository as a clean run.
         raise ConfigError(f"no such directory: {root}")
     known_as = other_names(given, root)
     if config_path is None:
         config_path = find_config_file(root, LinkCheck(root, known_as))
-    elif not config_path.is_file():
+    elif not is_file_candidate(config_path):
         raise ConfigError(f"configuration file not found: {config_path}")
 
     if config_path is None:

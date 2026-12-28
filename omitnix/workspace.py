@@ -38,11 +38,12 @@ import time
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
+from glob import escape
 from pathlib import Path
 from typing import Any
 
 from .analyze import TOOL, analyze_file, assemble_report, build_report
-from .config import DEFAULT_OUTPUT_DIR, Config, load_config
+from .config import DEFAULT_OUTPUT_DIR, Config, is_file_candidate, load_config
 from .errors import OmitnixError
 from .gitmeta import last_commit_date_for, main_worktree_of
 from .globs import glob_match, normalize
@@ -562,7 +563,7 @@ def repository_config(
         else:
             # The workspace's own output would otherwise be discovered as content of
             # whichever repository it happens to sit in.
-            rel = normalize(str(inside))
+            rel = escape(normalize(str(inside)))
             extra += (rel, f"{rel}/**")
     if not extra:
         return config
@@ -981,7 +982,8 @@ def answers_this_run_lost(
     return tuple(
         (entry["path"], refused[entry["path"]])
         for entry in stored.get("files", ())
-        if entry.get("status") != "unknown" and entry.get("path") in refused
+        if entry.get("status") in (Status.ANALYZED, Status.UNRESOLVED)
+        and entry.get("path") in refused
     )
 
 
@@ -1082,7 +1084,7 @@ def survey_repository(
             main_worktree=main_tree,
             detail=f"{json_path} leads outside the repository, so it was not read",
         )
-    if not json_path.is_file():
+    if not is_file_candidate(json_path):
         return DeploymentStatus(
             repo=repo,
             root=repo_root,

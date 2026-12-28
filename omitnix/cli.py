@@ -39,16 +39,21 @@ from pathlib import Path
 
 from . import __version__
 from .analyze import TOOL, analyze_file, build_report, sql_parser
-from .config import CONFIG_FILENAMES, Config, load_config, unconfigured_capabilities
+from .config import (
+    CONFIG_FILENAMES,
+    Config,
+    is_file_candidate,
+    load_config,
+    unconfigured_capabilities,
+)
 from .errors import OmitnixError
 from .gate import new_files, run_gate
-from .globs import normalize
 from .links import LinkCheck
 from .model import CONFIGURED_BY, Status
 from .output import write_document
 from .registry import build_adapter_set
 from .render import payload_for_check, render_json, stored_index_problem, to_payload
-from .scan import discover_files, select_files
+from .scan import discover_files, requested_file, select_files
 from .schema import load_schema_tables
 from .workspace import (
     WORKSPACE_OUTPUT_DIR,
@@ -331,23 +336,23 @@ def _run_print(args: argparse.Namespace, out, err) -> int:
     if config.schema_snapshot:
         schema_tables = load_schema_tables(config.root, config.schema_snapshot)
 
-    candidate = Path(args.print_path)
-    absolute = candidate if candidate.is_absolute() else config.root / candidate
     try:
+        candidate = Path(args.print_path)
+        absolute = candidate if candidate.is_absolute() else config.root / candidate
         if config.links().path_leads_outside(absolute):
             raise ValueError("leads outside")
-        rel = normalize(str(absolute.resolve().relative_to(config.root)))
+        rel = requested_file(config.root, args.print_path)
     except ValueError:
         print(f"omitnix: {args.print_path} is outside {config.root}", file=err)
         return EXIT_ERROR
-    if not absolute.is_file():
+    if rel is None:
         print(f"omitnix: no such file: {args.print_path}", file=err)
         return EXIT_ERROR
 
     # --print exists to explain one line of the index, so it has to be held to the same
     # scope the index was built under. Analyzing the file on its own terms would let it
     # follow a reference the full run refuses, and print an answer the index never shows.
-    in_scope = frozenset(discover_files(config))
+    in_scope = frozenset(discover_files(config, tracked_only=not args.all_files))
 
     record = analyze_file(rel, adapter_set, config, schema_tables, in_scope)
     text = json.dumps(record.to_json(), indent=2, ensure_ascii=False)
@@ -631,7 +636,7 @@ def _run_check(report, config, out, err, *, partial: bool = False) -> int:
     json_path = config.json_path
     if config.links().path_leads_outside(json_path):
         differences.append(f"{json_path} leads outside the repository, so it was not read")
-    elif not json_path.is_file():
+    elif not is_file_candidate(json_path):
         differences.append(f"{json_path} does not exist")
     else:
         try:
