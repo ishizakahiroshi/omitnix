@@ -11,12 +11,14 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
+from glob import escape
 from pathlib import Path
 
-from .config import Config
+from .config import Config, is_file_candidate
+from .errors import OmitnixError
 from .gitmeta import tracked_files
 from .globs import directory_is_pruned, glob_match, is_excluded, matches_any, normalize
-from .links import LinkCheck, entry_is_link
+from .links import LinkCheck, _literal, entry_is_link
 
 __all__ = [
     "effective_exclude",
@@ -25,6 +27,7 @@ __all__ = [
     "discover_repository_files",
     "Discovery",
     "RepoDiscovery",
+    "requested_file",
     "select_files",
     "SelectionResult",
 ]
@@ -32,7 +35,8 @@ __all__ = [
 
 def effective_exclude(config: Config) -> tuple[str, ...]:
     """Configured exclusions plus the tool's own output directory."""
-    own_output = f"{normalize(config.output_dir)}/**"
+    output = Path(normalize(config.output_dir)).as_posix()
+    own_output = "index.json" if output == "." else f"{escape(output)}/**"
     if own_output in config.exclude:
         return config.exclude
     return config.exclude + (own_output,)
@@ -55,9 +59,17 @@ def _walk(root: Path, links: LinkCheck) -> Iterator[tuple[str, list[str], list[s
         files: list[str] = []
         outside: list[str] = []
         try:
-            with os.scandir(folder) as entries:
+            # Keep the logical name for reporting and link checks. The OS must
+            # also be able to list directories past the Windows path limit.
+            long_path = (
+                os.name == "nt"
+                and len(folder.encode("utf-16-le", "surrogatepass")) >= 248 * 2
+            )
+            with os.scandir(_literal(folder) if long_path else folder) as entries:
                 for entry in entries:
-                    if entry_is_link(entry) and links.path_leads_outside(Path(entry.path)):
+                    if entry_is_link(entry) and links.path_leads_outside(
+                        Path(folder) / entry.name
+                    ):
                         outside.append(entry.name)
                         continue
                     try:
@@ -65,12 +77,15 @@ def _walk(root: Path, links: LinkCheck) -> Iterator[tuple[str, list[str], list[s
                     except OSError:
                         is_dir = False
                     (dirs if is_dir else files).append(entry.name)
-        except OSError:
-            continue
+        except OSError as exc:
+            # An incomplete walk must not replace the index with a smaller one.
+            raise OmitnixError(
+                f"could not list {folder}: {exc.strerror or exc}"
+            ) from exc
         yield folder, dirs, files, outside
         for name in reversed(dirs):
             path = os.path.join(folder, name)
-            if not os.path.islink(path):
+            if not os.path.islink(_literal(path)):
                 stack.append(path)
 
 
@@ -205,7 +220,7 @@ def discover_repository_files(config: Config, *, tracked_only: bool = True) -> R
                     else:
                         kept.append(rel)
                     continue
-                if not (config.root / rel).is_file():
+                if not is_file_candidate(config.root / rel, source=True):
                     absent += 1
                     continue
                 kept.append(rel)
@@ -251,6 +266,18 @@ class SelectionResult(list[str]):
         self.missing = missing
 
 
+def requested_file(root: Path, raw: str) -> str | None:
+    """Resolve the parent, preserving the name that discovery and adapter routing see."""
+    path = root / raw
+    try:
+        # Keep the original containment check even though the record uses the alias.
+        path.resolve().relative_to(root)
+        relative = (path.parent.resolve() / path.name).relative_to(root)
+    except (OSError, RuntimeError) as exc:
+        raise OmitnixError(f"could not resolve requested file {raw}: {exc}") from exc
+    return normalize(str(relative)) if is_file_candidate(path, source=True) else None
+
+
 def select_files(config: Config, requested: list[str]) -> SelectionResult:
     """Filter an explicit file list (from a hook) through the same rules as a full run.
 
@@ -270,11 +297,10 @@ def select_files(config: Config, requested: list[str]) -> SelectionResult:
             missing.append(raw)
             continue
         try:
-            rel = normalize(str(absolute.resolve().relative_to(config.root)))
+            rel = requested_file(config.root, raw)
         except ValueError:
-            missing.append(raw)
-            continue
-        if not absolute.is_file():
+            rel = None
+        if rel is None:
             missing.append(raw)
             continue
         if _is_included(config, exclude, rel):

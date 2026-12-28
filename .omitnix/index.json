@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated": {
-    "commit": "8d718bfa1fbbe726dccd3e4566e4e7878bbf191b",
+    "commit": "fe0b7c47a843030725692b68046b5639bbbef7e5",
     "dirty": true,
     "tool": "omitnix 0.2.0",
     "sql_parser": "sqlglot 30.18.0",
@@ -139,8 +139,8 @@
     "discovery_note": ""
   },
   "coverage": {
-    "discovered": 141,
-    "analyzed": 79,
+    "discovered": 142,
+    "analyzed": 80,
     "unresolved": 8,
     "unknown": 0,
     "unclaimed": 54,
@@ -3034,6 +3034,35 @@
         "summary": {
           "state": "value",
           "value": "What the generated document says, and what it must never say."
+        },
+        "authentication": {
+          "state": "not_configured"
+        },
+        "authorization": {
+          "state": "not_configured"
+        },
+        "reads": {
+          "state": "none_observed",
+          "value": []
+        },
+        "writes": {
+          "state": "none_observed",
+          "value": []
+        },
+        "screen_to_api": {
+          "state": "out_of_scope"
+        }
+      },
+      "unresolved": []
+    },
+    {
+      "path": "tests/test_scan.py",
+      "adapter": "python",
+      "status": "analyzed",
+      "fields": {
+        "summary": {
+          "state": "value",
+          "value": "A path must keep its identity and its read errors through discovery and rechecking."
         },
         "authentication": {
           "state": "not_configured"

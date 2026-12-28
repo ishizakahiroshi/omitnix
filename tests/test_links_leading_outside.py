@@ -750,9 +750,11 @@ def test_a_link_that_stays_inside_is_read_however_it_is_written(
     assert alias is not None and original is not None
     assert alias.status is original.status is Status.ANALYZED
     assert alias.fields == original.fields
-    # A list naming the link has always been about the file it stands for.
+    # Select the same name and adapter as a full scan, including for an alias.
     partial = build_report(config, files=["api/alias.flow"], tracked_only=tracked)
-    assert [record.path for record in partial.files] == ["api/orders_list.flow"]
+    assert [record.path for record in partial.files] == ["api/alias.flow"]
+    assert partial.files[0].status is Status.ANALYZED
+    assert partial.files[0].fields == original.fields
 
 
 def test_a_link_written_with_the_name_the_root_was_given_by_is_read(
@@ -849,10 +851,13 @@ def test_links_that_go_round_in_a_circle_do_not_count_as_leading_outside(
     commit(root)
     config = load_config(root)
 
-    paths = {record.path for record in build_report(config).files}
-    assert not paths & {"api/one.flow", "api/two.flow"}
-    record = build_report(config, tracked_only=False).file("api/one.flow")
-    assert record is not None and "outside" not in (record.reason or "")
+    # A loop is an unreadable entry, not an absent file or an outside link.
+    for tracked in (True, False):
+        report = build_report(config, tracked_only=tracked)
+        for name in ("api/one.flow", "api/two.flow"):
+            record = report.file(name)
+            assert record is not None and record.status is Status.UNKNOWN
+            assert record.reason and "outside" not in record.reason
 
 
 def test_a_link_leaving_by_way_of_a_circle_is_not_followed(
